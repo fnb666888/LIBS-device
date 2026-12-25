@@ -1,6 +1,8 @@
 import { Window } from 'happy-dom';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import {renderMap} from '../dist/fault-map.js';
 const win = new Window({ url: 'http://127.0.0.1:8792/' });
 const { document, localStorage } = win;
 Object.assign(globalThis, { window: win, location: win.location, document, localStorage });
@@ -237,4 +239,24 @@ test('对话固定观测、证据选择、可复用工具、现场记录与换�
   } finally {
     await win.happyDOM.close();
   }
+});
+
+test('离线图谱从资料台账逐项核对每条关系的来源，假设不冒充确诊',()=>{
+ const w=new Window();const root=w.document.createElement('main');
+ const text=readFileSync(new URL('../dist/fault-atlas.html',import.meta.url),'utf8');
+ const match=text.match(/renderMap\(document.getElementById\('atlas'\),(\{.*\}),undefined,/);
+ const data=JSON.parse(match[1]);
+ renderMap(root,data,undefined,'','humidity');
+ assert.match(root.textContent,/10047/);assert.match(root.textContent,/待证假设/);
+ assert.match(root.textContent,/IEC 62740/);
+ let paths=0;
+ for(const link of data.routes){
+ root.querySelector(`[data-map="route:${link.id}"]`).click();
+ for(const id of link.locations){
+  root.querySelector(`[data-map="loc:${id}"]`).click();
+  const detail=root.querySelector('.fm-proof');assert.ok(detail.textContent.includes(data.provenance.locations[id].boundary),id);
+  assert.ok(detail.querySelector('a[href^="https://"]'));paths++;
+ }
+ }
+ assert.equal(paths,106);return w.happyDOM.close();
 });

@@ -1428,3 +1428,56 @@ button.small {
     right: -15px;
   }
 }
+
+.fm-proof {
+  border-left: 3px solid #3463cc;
+}
+.proof-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.proof-heading span {
+  color: #344e93;
+  background: #eef3ff;
+  padding: 2px 9px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.fm-proof summary {
+  padding: 7px 0;
+  color: #3059ac;
+}
+.fm-proof details {
+  border-top: 1px solid #edf1f6;
+}
+.fm-proof p {
+  margin: 7px 0 10px;
+}
+.source-row {
+  margin: 4px 0 13px;
+  padding: 11px 14px;
+  border-radius: 8px;
+  background: #f7f9fc;
+}
+.source-row b,
+.source-row code,
+.source-row a {
+  display: block;
+  margin-top: 5px;
+}
+.source-row small {
+  color: #275bb8;
+}
+.source-row code {
+  font-size: 11px;
+  color: #536280;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.source-row a {
+  color: #2454be;
+  text-decoration: none;
+  font-size: 12px;
+}

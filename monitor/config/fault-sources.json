@@ -1,0 +1,976 @@
+{
+  "revision": "DX-SRC-1",
+  "methods": [
+    "FMEA",
+    "FTA",
+    "RCA"
+  ],
+  "sources": {
+    "FMEA": {
+      "kind": "方法依据",
+      "name": "IEC 60812:2018",
+      "locator": "IEC 公开范围说明 · FMEA/FMECA",
+      "scope": "按功能查找失效模式、影响及处置。用于组织台账，不提供本机故障率。",
+      "origin": "https://webstore.iec.ch/en/publication/26359"
+    },
+    "FTA": {
+      "kind": "方法依据",
+      "name": "IEC 61025:2006",
+      "locator": "IEC 公开范围说明 · FTA",
+      "scope": "从异常事件反查假设及失效条件。当前连线为核查关系，并非经过验证的逻辑门。",
+      "origin": "https://webstore.iec.ch/en/publication/4311"
+    },
+    "WIN231": {
+      "kind": "官方定义",
+      "name": "Microsoft · System Error Codes (0–499)",
+      "locator": "WinError.h · ERROR_PIPE_BUSY = 231",
+      "scope": "表示当时所有管道实例均忙。不能据此确定哪个客户端占用或哪段代码阻塞。",
+      "origin": "https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--0-499-"
+    },
+    "AC": {
+      "kind": "设备协议",
+      "name": "空调协议 V2",
+      "locator": "PDF 第 7–9 页 · §6.1、6.2、7.1",
+      "scope": "10047 为探头故障，10048 为高湿告警，30009 为湿度，原始值除以 10。协议未规定未装探头时一定返回零。",
+      "origin": "device-references/air-conditioning/空调设备协议.pdf",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "SU": {
+      "kind": "设备手册",
+      "name": "SU-300 通用矢量型变频器 · 2025.11.11",
+      "locator": "§4.4 印刷页 12–13（PDF 第 15–16 页）",
+      "scope": "2100H 故障码，2102H 给定，2103H 输出；2101H、2116H、2117H 解释状态。手册未将 2117H=3 定义为停机。",
+      "origin": "device-references/inverter/3707532156SU300说明书2025.11.11.pdf",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "SU-T": {
+      "kind": "设备手册",
+      "name": "SU-300 · 常见异常现象及对策",
+      "locator": "第 5 章 表 4-2 · 印刷页 16–17（PDF 第 19–20 页）",
+      "scope": "电机不转、调速和负载问题的排查参考；不能定位本机导轨或确认机械位置。",
+      "origin": "device-references/inverter/3707532156SU300说明书2025.11.11.pdf",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "B2": {
+      "kind": "协议整理件",
+      "name": "风冷激光器 RS-232 协议整理",
+      "locator": "B2 回读 · 第 218–252 行",
+      "scope": "工作态、故障位、联锁、急停、过温定义。材料由现场协议图片转录，需按装机版本复核。",
+      "origin": "device-references/laser/air_cooled_laser_rs232_protocol.txt",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "TOF": {
+      "kind": "协议整理件",
+      "name": "TOF101 Modbus 寄存器说明",
+      "locator": "第三节 · 0x0200、0x0201、0x0204",
+      "scope": "支持距离、无效值及可信度解释。不能给出本机工作距离或光学焦点。",
+      "origin": "device-references/rangefinder/TOF101_Modbus通信协议说明.md",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "LED": {
+      "kind": "设备协议",
+      "name": "科隆威三色灯通信协议 V2.19",
+      "locator": "Sheet1 · 第 3–11 行起，按型号列区分",
+      "scope": "定义通信参数和灯态指令；并非灯具实际亮度或声音的反馈。",
+      "origin": "device-references/serial-devices/usb和485设备连接使用说明 (3)(1)/科隆威3色灯通讯协议v2.19.xlsx",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "AV": {
+      "kind": "厂商技术资料",
+      "name": "Avantes · AvaSpec NEXOS 产品手册（原理示例）",
+      "locator": "文档 039680 · §5.4.4、图 6，PDF 第 9–10 页",
+      "scope": "触发输入、积分延迟和读出属于不同阶段。该文档用于解释时序，未确认本机是 NEXOS，不能套用其参数或针脚。",
+      "origin": "https://www.avantes.com/content/uploads/2025/02/NEXOS%E2%84%A2-Operating-Manual.pdf#page=10"
+    },
+    "OPT": {
+      "kind": "厂商技术资料",
+      "name": "Avantes · Optical Spectrometers introduction",
+      "locator": "Sensitivity / optical bench / stray light",
+      "scope": "耦合、光纤与探测器可影响响应；不能证明现场端面污染、饱和或具体损耗。",
+      "origin": "https://www.avantes.com/support/theoretical-background/introduction-to-spectrometers/"
+    },
+    "FOCUS": {
+      "kind": "实验论文",
+      "name": "Surmick 等 · Effects of Laser Beam Focusing Characteristics on Laser-Induced Breakdown Spectra",
+      "locator": "DOI 10.1177/0003702820961437 · 摘要",
+      "scope": "铝、铜、钢样上聚焦条件改变会影响谱线强度。不能由此确定本机离焦量或告警阈值。",
+      "origin": "https://doi.org/10.1177/0003702820961437"
+    },
+    "SAMPLE": {
+      "kind": "实验论文",
+      "name": "Assessing the performance of handheld LIBS for predicting soil organic carbon and texture in European soils",
+      "locator": "DOI 10.1039/D4JA00292J · 摘要、§2.1–2.2",
+      "scope": "305 份土样的制备与光谱重复性研究，不能直接外推到本机固废样。",
+      "origin": "https://doi.org/10.1039/D4JA00292J"
+    },
+    "SELF": {
+      "kind": "实验论文",
+      "name": "Hou 等 · Optics Express 25 (2017) 23024–23034",
+      "locator": "DOI 10.1364/OE.25.023024 · 摘要",
+      "scope": "自吸收及收集角、积分、延迟对特定实验的影响。远程强度摘要不能识别自吸收。",
+      "origin": "https://doi.org/10.1364/OE.25.023024"
+    },
+    "READ": {
+      "kind": "项目实现",
+      "name": "relay.rs",
+      "locator": "connect、collect · 47–166 行",
+      "scope": "采样器顺序调用本机业务管道，记录失败接口；没有管道占用者或持锁耗时。",
+      "origin": "monitor/src/telemetry/relay.rs",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "CHECK": {
+      "kind": "项目实现",
+      "name": "agent.rs",
+      "locator": "inspect / analyze · 112 行起",
+      "scope": "定义缺数、通信异常、告警及连续恢复规则。规则确认的是现象。",
+      "origin": "monitor/src/telemetry/agent.rs",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "LIGHT": {
+      "kind": "项目实现",
+      "name": "captures.rs",
+      "locator": "intensity、Channel::push、scan · 48–215 行",
+      "scope": "基线和 60% / 75% 连续三帧为联调参数，尚无本机标准样阈值验证。",
+      "origin": "monitor/src/telemetry/captures.rs",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "SAMPLE-DEV": {
+      "kind": "项目实现",
+      "name": "device_monitoring.cpp",
+      "locator": "sample_laser / sample_air_conditioner / sample_spectrometer · 166、348、403 行起",
+      "scope": "描述缓存采样及字段转换，不能证明传感器精度或物理输出。",
+      "origin": "src/src/business/app/device_monitoring.cpp",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "AC-CODE": {
+      "kind": "项目实现",
+      "name": "air_conditioner.cpp",
+      "locator": "kParamDefs、describe_param、decode_param_response",
+      "scope": "30009 按 0.1 比例解码；未取得现场原始回包，不能单凭缓存排除固件版本差异。",
+      "origin": "src/src/protocols/air_conditioner.cpp",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "GATE": {
+      "kind": "项目实现",
+      "name": "verdict.cpp",
+      "locator": "evaluate · 29 行起",
+      "scope": "定义启动和运行期阻断、辅助告警及 Q 门条件。不能定位到接线端子。",
+      "origin": "src/src/business/readiness/verdict.cpp",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "JOB": {
+      "kind": "项目实现",
+      "name": "job.cpp",
+      "locator": "启动 64–224，停机 267，循环 329，采集 429 行起",
+      "scope": "描述布防、采谱、失败和停机处理；软件事件不等同于实测光脉冲。",
+      "origin": "src/src/business/measurement/job.cpp",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "PLAN": {
+      "kind": "项目实现",
+      "name": "capture_plan.cpp",
+      "locator": "validate_capture_rate / build_capture_request",
+      "scope": "支持采集速率和请求参数关系，不是硬件同步证明。",
+      "origin": "src/src/business/measurement/capture_plan.cpp",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "MOTOR": {
+      "kind": "项目实现",
+      "name": "su300.cpp",
+      "locator": "Su300::read_status · 52–98 行",
+      "scope": "读取状态字并联合判断停机。2117H=3 的兼容条件只来自项目实现。",
+      "origin": "src/src/devices/su300.cpp",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "MOVE": {
+      "kind": "项目实现",
+      "name": "motor_control.cpp",
+      "locator": "Runtime::motor_status 与点动逻辑",
+      "scope": "说明移位控制、反馈和限位映射，不含机械传动实测。",
+      "origin": "src/src/business/app/motor_control.cpp",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "LAMP": {
+      "kind": "项目实现",
+      "name": "lamp.cpp",
+      "locator": "lamp_intent_name、apply_lamp · 49 行起",
+      "scope": "业务灯态意图和执行路径；不监测实际光强。",
+      "origin": "src/src/business/readiness/lamp.cpp",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "QUEUE": {
+      "kind": "项目实现",
+      "name": "frame_bus.cpp",
+      "locator": "FrameQueue::dropped_frames / publish · 38 行起",
+      "scope": "显示订阅队列丢帧，与采集和写盘是不同计数。",
+      "origin": "src/src/business/measurement/frame_bus.cpp",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "PRED": {
+      "kind": "项目实现",
+      "name": "service.cpp",
+      "locator": "Service::status / input_for / execute",
+      "scope": "定义分支、结果状态及输入帧关联，不证明模型是否准确。",
+      "origin": "src/src/business/measurement/prediction/service.cpp",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "LINK": {
+      "kind": "项目实现",
+      "name": "watch.rs",
+      "locator": "Watch::link、accept、host_state",
+      "scope": "按窗口、心跳和接收状态判断链路；未收到整帧不证明设备停机。",
+      "origin": "monitor/src/telemetry/watch.rs",
+      "snapshot": "8d5ae652dd7c2ad39028b84c3c9633894fc2622d"
+    },
+    "ENERGY": {
+      "kind": "实验论文",
+      "name": "The influences of ambient humidity on laser-induced breakdown spectroscopy",
+      "locator": "DOI 10.1039/D3JA00233K · 铜样实验",
+      "scope": "铜样实验中环境湿度对谱线强度的影响与激光能量有关。机柜湿度不能代表样品含水率。",
+      "origin": "https://doi.org/10.1039/D3JA00233K"
+    },
+    "RCA": {
+      "kind": "方法依据",
+      "name": "IEC 62740:2015",
+      "locator": "IEC 公开范围说明 · Root cause analysis (RCA)",
+      "scope": "针对已经发生的事件查证原因，支持维护调查；工单关单不等于完成根因验证。",
+      "origin": "https://webstore.iec.ch/en/publication/21810"
+    }
+  },
+  "observations": {
+    "pipe": [
+      "WIN231",
+      "READ"
+    ],
+    "humidity": [
+      "AC",
+      "AC-CODE",
+      "SAMPLE-DEV"
+    ],
+    "quality": [
+      "LIGHT",
+      "CHECK"
+    ],
+    "weak": [
+      "LIGHT",
+      "CHECK"
+    ],
+    "shape": [
+      "OPT",
+      "SELF"
+    ],
+    "interlock": [
+      "B2",
+      "GATE"
+    ],
+    "estop": [
+      "B2",
+      "GATE"
+    ],
+    "laserheat": [
+      "B2",
+      "GATE"
+    ],
+    "laserfault": [
+      "B2",
+      "SAMPLE-DEV"
+    ],
+    "laserread": [
+      "GATE",
+      "SAMPLE-DEV"
+    ],
+    "gate": [
+      "GATE"
+    ],
+    "missinggate": [
+      "CHECK",
+      "READ"
+    ],
+    "spec": [
+      "SAMPLE-DEV",
+      "CHECK"
+    ],
+    "trigger": [
+      "JOB",
+      "PLAN",
+      "AV"
+    ],
+    "missingstream": [
+      "CHECK",
+      "READ"
+    ],
+    "axis": [
+      "SAMPLE-DEV",
+      "CHECK"
+    ],
+    "drive": [
+      "SU",
+      "MOTOR"
+    ],
+    "travel": [
+      "SU",
+      "MOVE",
+      "MOTOR"
+    ],
+    "range": [
+      "TOF",
+      "CHECK"
+    ],
+    "climate": [
+      "AC",
+      "SAMPLE-DEV"
+    ],
+    "lamp": [
+      "LED",
+      "LAMP"
+    ],
+    "port": [
+      "CHECK",
+      "READ"
+    ],
+    "serial": [
+      "CHECK",
+      "SAMPLE-DEV"
+    ],
+    "transfer": [
+      "LINK",
+      "READ"
+    ],
+    "host": [
+      "CHECK"
+    ],
+    "storage": [
+      "CHECK",
+      "JOB"
+    ],
+    "stream": [
+      "QUEUE",
+      "CHECK"
+    ],
+    "algorithm": [
+      "PRED",
+      "CHECK"
+    ]
+  },
+  "locations": {
+    "A01": {
+      "level": "告警定义",
+      "refs": [
+        "AC"
+      ],
+      "boundary": "手册只定义温控及传感器告警；判断风路、压缩机或接线要有独立现场记录。"
+    },
+    "A02": {
+      "level": "告警定义",
+      "refs": [
+        "AC"
+      ],
+      "boundary": "手册只定义温控及传感器告警；判断风路、压缩机或接线要有独立现场记录。"
+    },
+    "A03": {
+      "level": "告警定义",
+      "refs": [
+        "AC"
+      ],
+      "boundary": "手册只定义温控及传感器告警；判断风路、压缩机或接线要有独立现场记录。"
+    },
+    "A04": {
+      "level": "待证假设",
+      "refs": [
+        "AC",
+        "AC-CODE"
+      ],
+      "boundary": "协议只定义湿度值和报警位。请用面板、独立湿度计、装机清单或同步报文鉴别这条假设。"
+    },
+    "A05": {
+      "level": "告警定义",
+      "refs": [
+        "AC"
+      ],
+      "boundary": "手册只定义温控及传感器告警；判断风路、压缩机或接线要有独立现场记录。"
+    },
+    "A06": {
+      "level": "待证假设",
+      "refs": [
+        "AC",
+        "AC-CODE"
+      ],
+      "boundary": "协议只定义湿度值和报警位。请用面板、独立湿度计、装机清单或同步报文鉴别这条假设。"
+    },
+    "A07": {
+      "level": "待证假设",
+      "refs": [
+        "AC",
+        "AC-CODE"
+      ],
+      "boundary": "协议只定义湿度值和报警位。请用面板、独立湿度计、装机清单或同步报文鉴别这条假设。"
+    },
+    "C01": {
+      "level": "待证假设",
+      "refs": [
+        "CHECK",
+        "READ"
+      ],
+      "boundary": "端口枚举、占用、设备响应和线缆故障分层判断。没有物理层证据不得宣称反接。"
+    },
+    "C02": {
+      "level": "待证假设",
+      "refs": [
+        "CHECK",
+        "READ"
+      ],
+      "boundary": "端口枚举、占用、设备响应和线缆故障分层判断。没有物理层证据不得宣称反接。"
+    },
+    "C03": {
+      "level": "待证假设",
+      "refs": [
+        "CHECK",
+        "READ"
+      ],
+      "boundary": "端口枚举、占用、设备响应和线缆故障分层判断。没有物理层证据不得宣称反接。"
+    },
+    "C04": {
+      "level": "待证假设",
+      "refs": [
+        "CHECK",
+        "READ"
+      ],
+      "boundary": "端口枚举、占用、设备响应和线缆故障分层判断。没有物理层证据不得宣称反接。"
+    },
+    "C05": {
+      "level": "待证假设",
+      "refs": [
+        "CHECK",
+        "READ"
+      ],
+      "boundary": "端口枚举、占用、设备响应和线缆故障分层判断。没有物理层证据不得宣称反接。"
+    },
+    "C06": {
+      "level": "错误定义",
+      "refs": [
+        "WIN231",
+        "READ"
+      ],
+      "boundary": "仅在 231 出现时能确认连接时无空闲实例。其他读取错误须核实原始错误码。"
+    },
+    "C07": {
+      "level": "待证假设",
+      "refs": [
+        "LINK",
+        "READ"
+      ],
+      "boundary": "对照发送端队列、时钟与回执，不能仅凭超时确认断网。"
+    },
+    "C08": {
+      "level": "待证假设",
+      "refs": [
+        "LINK",
+        "READ"
+      ],
+      "boundary": "对照发送端队列、时钟与回执，不能仅凭超时确认断网。"
+    },
+    "C09": {
+      "level": "待证假设",
+      "refs": [
+        "WIN231",
+        "READ"
+      ],
+      "boundary": "需服务端实例占用时长与客户端请求时间线，当前样本不包含这些信息。"
+    },
+    "C10": {
+      "level": "待证假设",
+      "refs": [
+        "WIN231",
+        "READ"
+      ],
+      "boundary": "需服务端实例占用时长与客户端请求时间线，当前样本不包含这些信息。"
+    },
+    "I01": {
+      "level": "软件判据",
+      "refs": [
+        "LED",
+        "LAMP"
+      ],
+      "boundary": "指令与回读可核对，灯光或声音需独立确认。"
+    },
+    "I02": {
+      "level": "软件判据",
+      "refs": [
+        "LED",
+        "LAMP"
+      ],
+      "boundary": "指令与回读可核对，灯光或声音需独立确认。"
+    },
+    "I03": {
+      "level": "待证假设",
+      "refs": [
+        "LED"
+      ],
+      "boundary": "故障位置需依据装机型号、接线与实际负载测量。"
+    },
+    "L01": {
+      "level": "状态位定义",
+      "refs": [
+        "B2",
+        "GATE"
+      ],
+      "boundary": "协议能解释反馈位；保护回路动作不能证明具体元件损坏。"
+    },
+    "L02": {
+      "level": "状态位定义",
+      "refs": [
+        "B2",
+        "GATE"
+      ],
+      "boundary": "协议能解释反馈位；保护回路动作不能证明具体元件损坏。"
+    },
+    "L03": {
+      "level": "状态位定义",
+      "refs": [
+        "B2",
+        "GATE"
+      ],
+      "boundary": "协议能解释反馈位；保护回路动作不能证明具体元件损坏。"
+    },
+    "L04": {
+      "level": "待证假设",
+      "refs": [
+        "B2",
+        "SAMPLE-DEV"
+      ],
+      "boundary": "需内部温控、保护回路图、独立温度或反馈线检查。"
+    },
+    "L05": {
+      "level": "待证假设",
+      "refs": [
+        "B2",
+        "SAMPLE-DEV"
+      ],
+      "boundary": "需内部温控、保护回路图、独立温度或反馈线检查。"
+    },
+    "L06": {
+      "level": "状态位定义",
+      "refs": [
+        "B2",
+        "GATE"
+      ],
+      "boundary": "协议能解释反馈位；保护回路动作不能证明具体元件损坏。"
+    },
+    "L07": {
+      "level": "状态位定义",
+      "refs": [
+        "B2",
+        "GATE"
+      ],
+      "boundary": "协议能解释反馈位；保护回路动作不能证明具体元件损坏。"
+    },
+    "L08": {
+      "level": "状态位定义",
+      "refs": [
+        "B2",
+        "GATE"
+      ],
+      "boundary": "协议能解释反馈位；保护回路动作不能证明具体元件损坏。"
+    },
+    "L09": {
+      "level": "状态位定义",
+      "refs": [
+        "B2",
+        "GATE"
+      ],
+      "boundary": "协议能解释反馈位；保护回路动作不能证明具体元件损坏。"
+    },
+    "L10": {
+      "level": "软件判据",
+      "refs": [
+        "JOB",
+        "GATE"
+      ],
+      "boundary": "能确认业务记录和门禁原因，不能从缓存推断实际出光或机械安全。"
+    },
+    "L11": {
+      "level": "软件判据",
+      "refs": [
+        "JOB",
+        "GATE"
+      ],
+      "boundary": "能确认业务记录和门禁原因，不能从缓存推断实际出光或机械安全。"
+    },
+    "L12": {
+      "level": "软件判据",
+      "refs": [
+        "JOB",
+        "GATE"
+      ],
+      "boundary": "能确认业务记录和门禁原因，不能从缓存推断实际出光或机械安全。"
+    },
+    "L13": {
+      "level": "待证假设",
+      "refs": [
+        "B2",
+        "SAMPLE-DEV"
+      ],
+      "boundary": "需内部温控、保护回路图、独立温度或反馈线检查。"
+    },
+    "L14": {
+      "level": "待证假设",
+      "refs": [
+        "B2",
+        "SAMPLE-DEV"
+      ],
+      "boundary": "需内部温控、保护回路图、独立温度或反馈线检查。"
+    },
+    "L15": {
+      "level": "待证假设",
+      "refs": [
+        "B2",
+        "SAMPLE-DEV"
+      ],
+      "boundary": "需内部温控、保护回路图、独立温度或反馈线检查。"
+    },
+    "M01": {
+      "level": "故障码定义",
+      "refs": [
+        "SU"
+      ],
+      "boundary": "须有对应 2100H 故障码。码表确定保护类别；导轨、散热等具体原因仍需现场核查。"
+    },
+    "M02": {
+      "level": "故障码定义",
+      "refs": [
+        "SU"
+      ],
+      "boundary": "须有对应 2100H 故障码。码表确定保护类别；导轨、散热等具体原因仍需现场核查。"
+    },
+    "M03": {
+      "level": "故障码定义",
+      "refs": [
+        "SU"
+      ],
+      "boundary": "须有对应 2100H 故障码。码表确定保护类别；导轨、散热等具体原因仍需现场核查。"
+    },
+    "M04": {
+      "level": "故障码定义",
+      "refs": [
+        "SU"
+      ],
+      "boundary": "须有对应 2100H 故障码。码表确定保护类别；导轨、散热等具体原因仍需现场核查。"
+    },
+    "M05": {
+      "level": "故障码定义",
+      "refs": [
+        "SU"
+      ],
+      "boundary": "须有对应 2100H 故障码。码表确定保护类别；导轨、散热等具体原因仍需现场核查。"
+    },
+    "M06": {
+      "level": "软件判据",
+      "refs": [
+        "SU",
+        "MOTOR",
+        "MOVE"
+      ],
+      "boundary": "状态字和项目的点动判定不能替代限位接线检查及独立位移测量。"
+    },
+    "M07": {
+      "level": "软件判据",
+      "refs": [
+        "SU",
+        "MOTOR",
+        "MOVE"
+      ],
+      "boundary": "状态字和项目的点动判定不能替代限位接线检查及独立位移测量。"
+    },
+    "M08": {
+      "level": "软件判据",
+      "refs": [
+        "SU",
+        "MOTOR",
+        "MOVE"
+      ],
+      "boundary": "状态字和项目的点动判定不能替代限位接线检查及独立位移测量。"
+    },
+    "M09": {
+      "level": "待证假设",
+      "refs": [
+        "SU-T",
+        "MOVE"
+      ],
+      "boundary": "需要机械位移或传动连接实测，电气反馈不能证明打滑。"
+    },
+    "M10": {
+      "level": "故障码定义",
+      "refs": [
+        "SU"
+      ],
+      "boundary": "须有对应 2100H 故障码。码表确定保护类别；导轨、散热等具体原因仍需现场核查。"
+    },
+    "M11": {
+      "level": "故障码定义",
+      "refs": [
+        "SU"
+      ],
+      "boundary": "须有对应 2100H 故障码。码表确定保护类别；导轨、散热等具体原因仍需现场核查。"
+    },
+    "M12": {
+      "level": "故障码定义",
+      "refs": [
+        "SU"
+      ],
+      "boundary": "须有对应 2100H 故障码。码表确定保护类别；导轨、散热等具体原因仍需现场核查。"
+    },
+    "O01": {
+      "level": "待证假设",
+      "refs": [
+        "OPT"
+      ],
+      "boundary": "光学资料仅支持响应机理；缺本机端面、透过率、暗场或饱和检查。"
+    },
+    "O02": {
+      "level": "实验机理",
+      "refs": [
+        "FOCUS",
+        "TOF"
+      ],
+      "boundary": "材料研究支持离焦可影响强度；还缺本机焦平面标定和同样品对照。"
+    },
+    "O03": {
+      "level": "待证假设",
+      "refs": [
+        "OPT"
+      ],
+      "boundary": "光学资料仅支持响应机理；缺本机端面、透过率、暗场或饱和检查。"
+    },
+    "O04": {
+      "level": "待证假设",
+      "refs": [
+        "SAMPLE",
+        "ENERGY"
+      ],
+      "boundary": "环境湿度与样品含水率是不同测量量。固废基体、粒度和含水率的影响需本机分组对照。"
+    },
+    "O05": {
+      "level": "待证假设",
+      "refs": [
+        "SAMPLE",
+        "MOVE"
+      ],
+      "boundary": "需点位、样品照片及移位复核，未证明本机重复烧蚀。"
+    },
+    "O06": {
+      "level": "待证假设",
+      "refs": [
+        "ENERGY",
+        "B2"
+      ],
+      "boundary": "放电计数不代表到样光能。需能量计及光路检查记录。"
+    },
+    "O07": {
+      "level": "实验机理",
+      "refs": [
+        "AV",
+        "SELF",
+        "PLAN"
+      ],
+      "boundary": "需对应型号、实测触发与积分时序。"
+    },
+    "O08": {
+      "level": "待证假设",
+      "refs": [
+        "OPT"
+      ],
+      "boundary": "光学资料仅支持响应机理；缺本机端面、透过率、暗场或饱和检查。"
+    },
+    "O09": {
+      "level": "待证假设",
+      "refs": [
+        "OPT"
+      ],
+      "boundary": "光学资料仅支持响应机理；缺本机端面、透过率、暗场或饱和检查。"
+    },
+    "O10": {
+      "level": "实验机理",
+      "refs": [
+        "SELF",
+        "SAMPLE"
+      ],
+      "boundary": "自吸收等干扰须在工控机用线形、双线比或标准样核对。"
+    },
+    "P01": {
+      "level": "待证假设",
+      "refs": [
+        "CHECK",
+        "QUEUE"
+      ],
+      "boundary": "资源阈值或队列指标只提示排查；需进程、实际落盘路径或写入日志。"
+    },
+    "P02": {
+      "level": "待证假设",
+      "refs": [
+        "CHECK",
+        "QUEUE"
+      ],
+      "boundary": "资源阈值或队列指标只提示排查；需进程、实际落盘路径或写入日志。"
+    },
+    "P03": {
+      "level": "待证假设",
+      "refs": [
+        "CHECK",
+        "QUEUE"
+      ],
+      "boundary": "资源阈值或队列指标只提示排查；需进程、实际落盘路径或写入日志。"
+    },
+    "P04": {
+      "level": "软件判据",
+      "refs": [
+        "QUEUE"
+      ],
+      "boundary": "显示帧队列的变化不能证明真实丢谱。"
+    },
+    "P05": {
+      "level": "待证假设",
+      "refs": [
+        "PRED"
+      ],
+      "boundary": "需关联输入帧、算法版本和未舍入结果。"
+    },
+    "P06": {
+      "level": "待证假设",
+      "refs": [
+        "PRED"
+      ],
+      "boundary": "需关联输入帧、算法版本和未舍入结果。"
+    },
+    "P07": {
+      "level": "待证假设",
+      "refs": [
+        "PRED"
+      ],
+      "boundary": "需关联输入帧、算法版本和未舍入结果。"
+    },
+    "P08": {
+      "level": "软件判据",
+      "refs": [
+        "LIGHT"
+      ],
+      "boundary": "摘要缺失需结合参数和通道校验，无样本不代表弱光。"
+    },
+    "P09": {
+      "level": "待证假设",
+      "refs": [
+        "CHECK",
+        "QUEUE"
+      ],
+      "boundary": "资源阈值或队列指标只提示排查；需进程、实际落盘路径或写入日志。"
+    },
+    "P10": {
+      "level": "待证假设",
+      "refs": [
+        "CHECK",
+        "QUEUE"
+      ],
+      "boundary": "资源阈值或队列指标只提示排查；需进程、实际落盘路径或写入日志。"
+    },
+    "R01": {
+      "level": "待证假设",
+      "refs": [
+        "TOF",
+        "CHECK"
+      ],
+      "boundary": "寄存器定义支持判断读数质量；成因需独立距离基准和安装检查。"
+    },
+    "R02": {
+      "level": "待证假设",
+      "refs": [
+        "TOF",
+        "CHECK"
+      ],
+      "boundary": "寄存器定义支持判断读数质量；成因需独立距离基准和安装检查。"
+    },
+    "R03": {
+      "level": "待证假设",
+      "refs": [
+        "TOF",
+        "CHECK"
+      ],
+      "boundary": "寄存器定义支持判断读数质量；成因需独立距离基准和安装检查。"
+    },
+    "S01": {
+      "level": "待证假设",
+      "refs": [
+        "SAMPLE-DEV",
+        "CHECK"
+      ],
+      "boundary": "需型号、序列号、标定证书、SDK 返回码或 USB 事件。"
+    },
+    "S02": {
+      "level": "待证假设",
+      "refs": [
+        "SAMPLE-DEV",
+        "CHECK"
+      ],
+      "boundary": "需型号、序列号、标定证书、SDK 返回码或 USB 事件。"
+    },
+    "S03": {
+      "level": "待证假设",
+      "refs": [
+        "SAMPLE-DEV",
+        "CHECK"
+      ],
+      "boundary": "需型号、序列号、标定证书、SDK 返回码或 USB 事件。"
+    },
+    "S04": {
+      "level": "待证假设",
+      "refs": [
+        "AV",
+        "PLAN",
+        "JOB"
+      ],
+      "boundary": "需外触发实测波形；请求成功或放电计数增加均不能证明物理同步。"
+    },
+    "S05": {
+      "level": "软件判据",
+      "refs": [
+        "JOB",
+        "PLAN",
+        "GATE"
+      ],
+      "boundary": "只支持布防、作业失败和许可的业务判定，不能代替硬件测试。"
+    },
+    "S06": {
+      "level": "软件判据",
+      "refs": [
+        "JOB",
+        "PLAN",
+        "GATE"
+      ],
+      "boundary": "只支持布防、作业失败和许可的业务判定，不能代替硬件测试。"
+    },
+    "S07": {
+      "level": "软件判据",
+      "refs": [
+        "JOB",
+        "PLAN",
+        "GATE"
+      ],
+      "boundary": "只支持布防、作业失败和许可的业务判定，不能代替硬件测试。"
+    },
+    "S08": {
+      "level": "待证假设",
+      "refs": [
+        "SAMPLE-DEV",
+        "CHECK"
+      ],
+      "boundary": "需型号、序列号、标定证书、SDK 返回码或 USB 事件。"
+    },
+    "S09": {
+      "level": "软件判据",
+      "refs": [
+        "JOB",
+        "PLAN",
+        "GATE"
+      ],
+      "boundary": "只支持布防、作业失败和许可的业务判定，不能代替硬件测试。"
+    }
+  }
+}

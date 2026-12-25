@@ -6,6 +6,46 @@ static KB: LazyLock<Value> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../../config/instrument.json"))
         .expect("instrument knowledge")
 });
+static SOURCES: LazyLock<Value> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../config/fault-sources.json"))
+        .expect("fault source catalogue")
+});
+
+fn source_notes(section: &str, key: &str) -> String {
+    let entry = &SOURCES[section][key];
+    let refs = if section == "locations" {
+        &entry["refs"]
+    } else {
+        entry
+    };
+    refs.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|id| {
+            let source = &SOURCES["sources"][id];
+            format!(
+                "{} {}",
+                source["name"].as_str().unwrap_or_default(),
+                source["locator"].as_str().unwrap_or_default()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("；")
+}
+fn candidate_text(f: &Value) -> String {
+    let code = f["id"].as_str().unwrap();
+    let evidence = &SOURCES["locations"][code];
+    format!(
+        "{}：{}。核对：{}。{}：{}。支持范围：{}",
+        f["location"],
+        f["cause"],
+        f["check"],
+        evidence["level"],
+        source_notes("locations", code),
+        evidence["boundary"]
+    )
+}
 static FAULTS: LazyLock<Vec<Value>> = LazyLock::new(|| {
     include_str!("../../config/faults.psv").lines().filter(|s|!s.starts_with('#')&&!s.is_empty()).map(|s|{
     let f:Vec<_>=s.split('|').collect();
@@ -81,16 +121,13 @@ fn observations(e: &Entry) -> (Vec<Value>, Vec<Value>) {
 
 pub(super) async fn library() -> Json<Value> {
     Json(
-        json!({"version":KB["version"],"knowledge":KB["knowledge"],"faults":*FAULTS,"routes":*ROUTES}),
+        json!({"version":KB["version"],"knowledge":KB["knowledge"],"faults":*FAULTS,"routes":*ROUTES,"provenance":*SOURCES}),
     )
 }
 
 pub(super) fn lookup_fault(id: &str) -> Option<String> {
     let code = id.strip_prefix("fault:")?;
-    FAULTS
-        .iter()
-        .find(|f| f["id"] == code)
-        .map(|f| format!("{}：{}。核对：{}", f["location"], f["cause"], f["check"]))
+    FAULTS.iter().find(|f| f["id"] == code).map(candidate_text)
 }
 
 fn clean(v: &Value) -> Value {
@@ -371,7 +408,12 @@ pub(super) fn build(w: &Watch, e: &Entry, q: &str) -> Context {
     {
         rows.push((
             format!("kb:route:{}", r.id),
-            format!("{}。{}。依据：{}。只用于核查。", r.title, r.check, r.source),
+            format!(
+                "{}。{}。依据：{}。只用于核查。",
+                r.title,
+                r.check,
+                source_notes("observations", r.id)
+            ),
         ));
     }
     if let Some(observation) = signals.iter().find(|s| s["route"] == "humidity") {
@@ -396,10 +438,7 @@ pub(super) fn build(w: &Watch, e: &Entry, q: &str) -> Context {
         for v in list {
             let id = format!("fault:{}", v["id"].as_str().unwrap());
             if !rows.iter().any(|(k, _)| k == &id) {
-                rows.push((
-                    id,
-                    format!("{}：{}。核对：{}", v["location"], v["cause"], v["check"]),
-                ));
+                rows.push((id, candidate_text(v)));
             }
         }
     };
@@ -556,6 +595,46 @@ mod graph_tests {
             route_for("air_conditioner.status_error").unwrap().id,
             "serial"
         );
+    }
+    #[test]
+    fn every_route_and_location_has_traceable_sources_and_scope() {
+        for route in ROUTES.iter() {
+            assert!(
+                !source_notes("observations", route.id).is_empty(),
+                "{}",
+                route.id
+            );
+            for code in &route.locations {
+                assert!(!source_notes("locations", code).is_empty(), "{code}");
+                assert!(
+                    SOURCES["locations"][code]["boundary"]
+                        .as_str()
+                        .is_some_and(|s| !s.is_empty())
+                );
+            }
+        }
+        let all = SOURCES["observations"]
+            .as_object()
+            .unwrap()
+            .values()
+            .chain(
+                SOURCES["locations"]
+                    .as_object()
+                    .unwrap()
+                    .values()
+                    .map(|v| &v["refs"]),
+            )
+            .chain([&SOURCES["methods"]]);
+        for ids in all {
+            for key in ids.as_array().unwrap() {
+                let s = &SOURCES["sources"][key.as_str().unwrap()];
+                assert!(
+                    s["origin"].is_string() && s["locator"].is_string() && s["scope"].is_string(),
+                    "{key}"
+                );
+            }
+        }
+        assert!(lookup_fault("fault:A04").unwrap().contains("待证假设"));
     }
     #[test]
     fn pipe_busy_keeps_each_event_and_does_not_implicate_rs485() {

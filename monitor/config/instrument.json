@@ -1,5 +1,5 @@
 {
-  "version": "libs-2026.12.25-3",
+  "version": "libs-2026.12.25-4",
   "knowledge": {
     "overview": "LIBS 激光诱导击穿光谱：脉冲激发样品形成等离子体，收集发射光，Avantes 按积分窗口读出光谱。强度受激发、样品、聚焦、收光和时序共同影响，不能直接折算激光能量或元素含量。当前依据软件实现，光学元件布置、线束编号、焦距、验收阈值待设计图确认。",
     "topology": "工控机 IPC 上 businessd 持有设备。串口：风冷激光器、TOF101 测距、SU300 检测头移位、机柜空调、三色灯/蜂鸣器；USB：Avantes 光谱仪。health.endpoint 是本帧配置，ports 是枚举，opened 是软件打开；均不保证持续有效回读。COM 号随转接器变化。监控只读缓存、本地已保存光谱，笔记本不控制设备。依据 business/app/device_monitoring.cpp。",

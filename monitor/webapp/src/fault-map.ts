@@ -25,7 +25,22 @@ export type ReadEvent = {
   intensity?: string;
   shots_failed?: number;
 };
-export type MapData = { faults: Fault[]; routes: Route[]; version: string };
+type Reference = {
+  kind: string;
+  name: string;
+  locator: string;
+  scope: string;
+  origin: string;
+  snapshot?: string;
+};
+type Registry = {
+  revision: string;
+  methods: string[];
+  sources: Record<string, Reference>;
+  observations: Record<string, string[]>;
+  locations: Record<string, { refs: string[]; level: string; boundary: string }>;
+};
+export type MapData = { faults: Fault[]; routes: Route[]; version: string; provenance?: Registry };
 const escape = (value: unknown) =>
   String(value ?? '').replace(
     /[&<>"']/g,
@@ -77,6 +92,30 @@ const fields: Record<string, string> = {
 };
 const refName = (id: string) =>
   fields[id] ?? (id.startsWith('trend:') ? `趋势 · ${id.split('.').at(-1)}` : id);
+function proof(registry: Registry | undefined, route: Route, id: string, offline: boolean) {
+  if (!registry) return '';
+  const mode = registry.locations[id];
+  if (!mode) return '<p>尚未登记核查来源</p>';
+  const observed = registry.observations[route.id] ?? [];
+  function source(key: string) {
+    const s = registry!.sources[key];
+    if (!s) return '';
+    const link = s.snapshot
+      ? `https://github.com/fnb666888/LIBS-device/blob/${s.snapshot}/${s.origin.split('/').map(encodeURIComponent).join('/')}`
+      : s.origin;
+    const url = link.startsWith('https://') ? link : '';
+    const label = observed.includes(key)
+      ? mode.refs.includes(key)
+        ? '现象与部位'
+        : '现象判据'
+      : registry!.methods.includes(key)
+        ? '建图方法'
+        : '核查部位';
+    return `<div class="source-row"><small>${label} · ${escape(s.kind)}　${escape(key)}</small><b>${escape(s.name)}</b><div>${escape(s.locator)}</div><p>${escape(s.scope)}</p>${s.snapshot ? `<code>${escape(s.origin)} @ ${escape(s.snapshot.slice(0, 8))}</code>` : ''}${offline && url ? `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">查看原始资料 ↗</a>` : `<code class="source-url">${escape(url)}</code>`}</div>`;
+  }
+  const refs = [...new Set([...observed, ...mode.refs])];
+  return `<div class="fm-box fm-proof"><div class="proof-heading"><b>这条关系的依据</b><span>${escape(mode.level)}</span></div><p>${escape(mode.boundary)}</p><details><summary>查看 ${refs.length} 条来源、章节和适用范围</summary>${refs.map(source).join('')}</details><details><summary>建图方法与验证流程</summary><p>失效模式分析：按部件与功能整理失效及影响。故障树分析：从现象倒查可能部位。本站连线仅表示排查路径，尚未建立完整的与门、或门或失效概率。</p><p>根因分析：先核对现场证据与反证，再记录独立测试、维修措施、复测结果和工程师结论。工单关闭本身不能证明原因。</p>${registry.methods.map(source).join('')}</details></div>`;
+}
 export function renderMap(
   root: HTMLElement,
   data: MapData,
@@ -178,7 +217,9 @@ export function renderMap(
         (current.id === 'missingstream' && e.stream_index == null),
     );
     const symptom = hits.length
-      ? hits.map((s) => `<span class="fm-flag">${status(s)}${s.at ? ` · 最后记录 ${clock(s.at)}` : ''}</span>`).join('')
+      ? hits
+          .map((s) => `<span class="fm-flag">${status(s)}${s.at ? ` · 最后记录 ${clock(s.at)}` : ''}</span>`)
+          .join('')
       : context
         ? '本帧未关联此现象'
         : '待核查现象';
@@ -204,6 +245,7 @@ export function renderMap(
  <div class="fm-detail"><small>02　候选原因　/　${escape(f.id)}</small><b>${escape(f.cause)}</b><hr><small>03　如何核实</small><p>${escape(f.check)}</p>${onPin ? pick('pin:' + f.id, '加入对话上下文', 'fm-pin') : ''}</div></div>
  ${info ? `<div class="fm-box fm-observed"><b>本帧记录</b>${events.length ? events.map((e) => `<div><b>${clock(e.at)}</b>　${escape(e.errors.join('；'))}</div>`).join('') : info}</div>` : ''}
  <div class="fm-box"><b>判断依据</b><p>${escape(current.check)}</p><small>来源：${escape(current.source)}</small><div class="fm-refs">${refs}</div></div>
+ ${proof(data.provenance, current, selected, !onPin)}
  ${others.length ? `<div class="fm-also">同一位置还关联 ${others.map((r) => pick('related:' + r.id, r.title)).join('')}</div>` : ''}`;
     get('.fm-canvas').scrollTop = 0;
   }
