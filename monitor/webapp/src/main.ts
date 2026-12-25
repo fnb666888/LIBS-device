@@ -1,3 +1,4 @@
+import { renderMap, type MapData } from './fault-map.js';
 import {
   devices,
   lightText,
@@ -107,7 +108,7 @@ function ranked(items: Fault[]) {
     .slice(0, 3)
     .map(
       (f, i) =>
-        `<details class="candidate"><summary><b>0${i + 1}</b>${h(f.location)}${icon('down')}</summary><p>${h(f.cause)}</p><p>核查：${h(f.check)}</p>${btn('pin:fault:' + f.id, '加入上下文', 'pin', 'small')}</details>`,
+        `<details class="candidate"><summary><b>0${i + 1}</b>${h(f.location)}${icon('down')}</summary><p>${h(f.cause)}</p><p>核查：${h(f.check)}</p>${btn('map:' + f.id, '查看定位图', 'context', 'small')}${btn('pin:fault:' + f.id, '加入上下文', 'pin', 'small')}</details>`,
     )
     .join('');
 }
@@ -129,6 +130,8 @@ class Workspace {
   history: number[] = [];
   cases: Ticket[] = [];
   library: Fault[] = [];
+  mapData?: MapData;
+  autoMap = location.hash.startsWith('#map');
   threads: Session[] = [];
   current?: Session;
   provider?: Provider;
@@ -145,7 +148,7 @@ class Workspace {
   modelBusy = false;
   constructor() {
     el('app').innerHTML =
-      `<aside id="rail"></aside><main><header id="bar"></header><div id="error" hidden role="alert"></div><div id="desk"><section id="center"><div id="feed"></div><footer id="composer"></footer></section><aside id="panel"></aside></div></main><dialog id="dialog"></dialog><div id="toast" hidden role="status"></div>`;
+      `<aside id="rail"></aside><main><header id="bar"></header><div id="error" hidden role="alert"></div><div id="desk"><section id="center"><div id="feed"></div><footer id="composer"></footer></section><aside id="panel"></aside></div></main><dialog id="dialog"></dialog><dialog id="map" aria-label="故障定位图谱"></dialog><div id="toast" hidden role="status"></div>`;
     document.addEventListener('click', (e) => {
       const a = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
       if (a) void this.action(a).catch((e) => this.toast(err(e)));
@@ -174,6 +177,17 @@ class Workspace {
     el('toast').hidden = false;
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => (el('toast').hidden = true), 4500);
+  }
+  openMap(focus = '') {
+    if (!this.mapData?.routes?.length) return this.toast('正在读取故障关系，请稍后刷新');
+    const dlg = el<HTMLDialogElement>('map');
+    const stamp = this.stamp;
+    renderMap(dlg, this.mapData, this.ctx, span(stamp), focus, (id) => {
+      dlg.close();
+      if (stamp !== this.stamp) return this.toast('回传时段已更新，请重新选择所需证据');
+      void this.action('pin:fault:' + id);
+    });
+    dlg.showModal();
   }
   get sample() {
     return this.status?.report?.latest;
@@ -211,7 +225,7 @@ class Workspace {
         start !== this.stamp || !this.ctx || force || this.status?.cloud?.model !== s.cloud?.model;
       const [ctx, kb] = await Promise.all([
         start && changed ? api<Context>(`context?start=${start}`) : this.ctx,
-        this.library.length ? null : api<{ faults: Fault[] }>('knowledge'),
+        this.library.length ? null : api<MapData>('knowledge'),
       ]);
       if (id !== this.epoch) return;
       if (!this.station) {
@@ -235,7 +249,14 @@ class Workspace {
       this.ctx = start ? ctx : undefined;
       this.stamp = start;
       this.cases = cs.items;
-      if (kb) this.library = kb.faults;
+      if (kb) {
+        this.library = kb.faults;
+        this.mapData = kb;
+      }
+      if (this.autoMap) {
+        this.autoMap = false;
+        this.openMap(location.hash.split('=')[1] ?? '');
+      }
       this.connected = true;
       el('error').hidden = true;
       this.shell();
@@ -359,7 +380,8 @@ class Workspace {
    .map((c) => btn('case:' + c.id, `${c.id} · ${c.title} · ${states[c.state]}`, 'cases', 'entryLink'))
    .join('')}
  ${entries.length ? `<details class="timeline"><summary>${icon('history')} 值守记录 <small>前 3 小时</small>${icon('down')}</summary>${entries.map((w) => (w.missing ? `<small>${span(w.start)} · 缺帧</small>` : btn('jump:' + w.start, `${span(w.start)}　${w.samples} 条快照 · ${w.issues.length} 项异常`, 'next'))).join('')}</details>` : ''}
- <div class="actions">${btn('open-case', '建立调查', 'add')}${s?.cloud_enabled ? btn('review', this.modelBusy ? '复核中…' : '模型复核', 'watch') : btn('page:settings', '设置模型', 'settings')}</div>
+ ${this.ctx?.signals?.some((s) => s.route === 'humidity') ? `<div class="fm-watch">${btn('map:humidity', '湿度读数持续为零 · 查看核查路径', 'next', 'small')}</div>` : ''}
+ <div class="actions">${btn('map', '故障图谱', 'context')}${btn('open-case', '建立调查', 'add')}${s?.cloud_enabled ? btn('review', this.modelBusy ? '复核中…' : '模型复核', 'watch') : btn('page:settings', '设置模型', 'settings')}</div>
  ${this.stamp ? `<div class="quick"><small>继续查证</small><div>${btn('tool:trigger', '触发链路', 'trigger')}${btn('tool:trend', '参数趋势', 'trend')}${btn('tool:history', '历史对比', 'history')}</div></div>` : ''}</div>`;
       feed.scrollTop = anchor;
     } else if (this.page === 'chat') {
@@ -391,11 +413,11 @@ class Workspace {
         )
         .join(
           '',
-        )}<hr>${btn('side:archive', '观测记录与参数', 'context', 'wide')}${btn('tool:light', '查看强度趋势', 'light', 'wide')}`;
+        )}<hr>${btn('map', '故障定位图谱', 'context', 'wide')}${btn('side:archive', '观测记录与参数', 'context', 'wide')}${btn('tool:light', '查看强度趋势', 'light', 'wide')}`;
     } else if (tab === 'tools')
       inside.innerHTML = `<b>查询工具</b><p>结果会添加到当前对话，点击引用可核对原始记录。</p>${(Object.keys(tools) as Tool[]).map((k) => btn('tool:' + k, tools[k].name, k, 'wide tool')).join('')}<hr>${btn('side:archive', '查看证据记录', 'context', 'wide')}`;
     else if (tab === 'knowledge') {
-      inside.innerHTML = `<div class="line"><b>故障与设备知识</b><small>${this.library.length} 条假设</small></div><input id="search" placeholder="搜索弱光、联锁、变频器…" value="${h(this.search)}"><div id="found"></div>`;
+      inside.innerHTML = `${btn('map', '打开故障定位图谱', 'context', 'wide map-link')}<div class="line"><b>故障与设备知识</b><small>${this.library.length} 条假设</small></div><input id="search" placeholder="搜索弱光、联锁、变频器…" value="${h(this.search)}"><div id="found"></div>`;
       el<HTMLInputElement>('search').oninput = (e) => {
         this.search = (e.target as HTMLInputElement).value;
         this.filter();
@@ -583,6 +605,7 @@ class Workspace {
       }
       return;
     }
+    if (cmd === 'map') return this.openMap(arg);
     if (cmd === 'jump') return this.choose(Number(arg));
     if (cmd === 'refresh') return this.refresh(true);
     if (cmd === 'side') return this.show(arg as Panel);

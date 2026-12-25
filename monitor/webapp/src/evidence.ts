@@ -1,3 +1,4 @@
+import type { Signal, ReadEvent } from './fault-map.js';
 export type Row = { id: string; text: string };
 export type Fault = {
   id: string;
@@ -48,6 +49,8 @@ export type Sample = {
   errors?: string[];
 };
 export type Context = {
+  signals?: Signal[];
+  events?: ReadEvent[];
   frame_id: string;
   version: string;
   records: Row[];
@@ -139,6 +142,8 @@ export const labels: Record<string, string> = {
   window: '回传窗口',
   ports: '端口枚举',
   cache: '缓存状态',
+  events: '逐分钟接口错误',
+  'quality:humidity': '湿度读数核查',
   health: '设备连接',
   rangefinder: '测距仪',
   laser: '激光器',

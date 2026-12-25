@@ -17,12 +17,13 @@ def main():
     if args.binary.read_bytes()[:2] != b'MZ':
         ap.error('A Windows executable is required')
     bundle = {'libs-dx.exe': args.binary}
-    for path in ('config/libs-dx.toml', 'config/instrument.json', 'config/faults.psv', 'README.md',
+    for path in ('config/libs-dx.toml', 'config/instrument.json', 'config/faults.psv', 'config/fault-links.psv', 'README.md',
                  'docs/ldx2/fields.csv', 'docs/ldx2/decode.py', 'docs/ldx2/openapi.json'):
         bundle[path] = ROOT / path
     for script in ('install-monitor.ps1','run-monitor.ps1','open-monitor.ps1','install-viewer.ps1'):
         bundle[script] = ROOT / 'scripts' / script
-    for name in ('index.html','style.css','main.js','evidence.js'):
+    bundle['fault-atlas.html'] = ROOT / 'webapp' / 'dist' / 'fault-atlas.html'
+    for name in ('index.html','style.css','main.js','evidence.js','fault-map.js'):
         bundle['workspace/' + name] = ROOT / 'webapp' / 'dist' / name
     for name in ('libs-dx-agent.exe','WebView2Loader.dll','libs-dx-monitor.exe','Qt6Core.dll','Qt6Gui.dll','Qt6Network.dll','Qt6Widgets.dll','platforms/qwindows.dll'):
         bundle['desktop/' + name] = args.desktop / name

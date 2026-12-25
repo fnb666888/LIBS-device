@@ -1,0 +1,29 @@
+# id|现象|关联规则（- 表示无专用判定）|证据记录|核查部位|依据|判别要点
+pipe|业务接口暂时读不到|ipc.SOURCE|events ipc cache|C06 C09 C10|业务采样 relay.rs · 命名管道连接|错误 231 表示连接时没有空闲管道实例。对比失败接口、相邻分钟与业务心跳；不能单凭这一条认定串口断线或服务退出。
+humidity|湿度持续为零|-|air_conditioner trend:air_conditioner.humidity_percent|A04 A06 A07|空调协议 V2 §6.1、§6.2 · 10047 / 10048 / 30009|先对照面板与独立湿度计。如果面板非零，核对 30009 原始字及固件版本；面板也为零，再查探头选配、启用与接线。零值本身不是故障位。
+quality|强度摘要暂不可用|intensity.INCOMPLETE|events intensity settings measurement|P08 C06 P03|本地强度提取 captures.rs|参数缺失、文件不完整与通道不符都能导致不可用。先核对同分钟参数及 invalid。待机无新谱不能用于确认强度恢复。
+weak|光谱相对强度偏弱|intensity.WEAK|intensity trend:intensity.min_ratio_pct rangefinder measurement|O01 O02 O03 O04 O05 O06 O07|本地相对强度规则 · 光学原因待实测|同一通道连续 3 帧低于基线 60% 才告警。先排除换样、参数变化；测距异常优先核焦点，采集失败增加时优先核时序。
+shape|削顶、噪声或谱线异常|-|spectrometer_channels settings|O08 O09 O10|光学机理 · 需工控机本地检查|远端只有强度摘要。削顶、背景漂移、自吸收和谱线重叠需现场原谱或标准样验证。
+interlock|联锁回路未闭合|laser.LASER_INTERLOCK|laser gate|L01 L02 L13 L14|激光状态字及 readiness/verdict.cpp|业务缓存 true 表示闭合。先确认哪一路断开，再查共用回路和转换逻辑。保护动作不等于元件损坏。
+estop|急停信号有效|laser.LASER_ESTOP|laser gate|L03 L13 L14|激光状态及门禁逻辑|核对急停位与现场按钮、操作记录。仅凭急停状态不能区分人工动作和反馈故障。
+laserheat|激光器过温|laser.LASER_OVERTEMP|laser air_conditioner trend:air_conditioner.temperature_c|L04 L05 L15 A01|激光保护位及柜温记录|比较柜温和内部过温发生时刻，柜温不能代替激光器内部测温。
+laserfault|激光器内部故障位|laser.LASER_FAULT|laser gate|L06 L07 L08|hw/laser.rs · fault_bits|按位解码：位 1、4 指向输入或直流源，位 0、5、6 指向输出驱动，位 2、3、7 指向自适应、接地或芯片。多位可同时有效。
+laserread|激光器状态不可读|-|laser health gate|L11 C01 C03|设备回读与门禁|联看 laser_readable、串口是否打开和业务错误，不以不可读判断联锁已断开。
+gate|测量条件未满足|gate.BLOCKED|gate settings laser motor|S09 L09 L10 L11 L12 M08|readiness/verdict.cpp · blocked_by|按阻断原因区分设备、参数、停机确认和发射前 Q 门。未布防与辅助告警不等于仪器损坏。
+missinggate|门禁或参数记录不全|gate.INCOMPLETE|events gate settings|C06 L12 S09|agent.rs · 参数就绪校验|先看 param_get 有无错误。参数读不到不等于参数未配置，更不等于联锁断开。
+spec|光谱通道未就绪|spectrometers.CHANNELS spectrometers.SPEC_MISSING spectrometers.NOT_OPEN|spectrometer_channels health|S01 S02 S03|SDK 枚举与通道记录|核对序列号、像素和设备是否被打开，区分 USB 枚举、通道绑定和 SDK 加载。
+trigger|采集失败或任务中断|measurement.shots_failed measurement.JOB_FAULT|measurement gate laser settings|S04 S05 S06 S07 L10|measurement/job.cpp · 作业状态|先查错误码与停机确认。放电计数、布防、外触发边沿与成功采集分别核实。
+missingstream|作业或帧队列数据缺失|measurement.INCOMPLETE|events stream measurement|C06 P04 S07|agent.rs · 作业与队列字段校验|spectrum_stream 查询失败时先查接口；只有 shots_failed 或作业错误等才能说明采集失败。
+axis|波长范围或标定异常|spectrometers.SPEC_RANGE_CHANGED|spectrometer_channels settings|S08 S02 P06|SDK 标定信息与算法输入约定|区分标定轴和工艺波段。换机后先核序列号与波长轴，再核特征模板。
+drive|变频器报故障码|vfd.VFD_FAULT|motor health|M01 M02 M03 M04 M05 M10 M11 M12 M07 M08|hw/modbus.rs · SU300 码表|1、22、25 查输出；2、14 查供电；3 查温度；4、5、10–12 查负载；6 查外部保护；16 查通信；17 查制动；19 查控制板。未知码需对照对应版本手册。
+travel|限位冲突或点动异常|vfd.LIMITS vfd.JOG|motor gate|M06 M07 M08 M09|devices/su300.cpp 与 motor_control.cpp|对照请求、控制源、限位与反馈。参考频率不等于输出，输出也不能证明实际位移。
+range|测距无效或跳变|rangefinder.RANGE_INVALID rangefinder.RANGE_WINDOW|rangefinder trend:rangefinder.distance_mm trend:rangefinder.sample_counter|R01 R02 R03 O02|TOF101 读数及测距规则|计数不变先核刷新；计数增长时结合置信度、移位及独立距离基准判断。
+climate|机柜空调状态告警|air_conditioner.AIR_ALARM|air_conditioner trend:air_conditioner.temperature_c|A01 A02 A03 A04 A05|空调协议 V2 §6.1 · 告警位|根据 alarms 具体项目定位温控、风路与探头，区分告警、制冷负载和正常待机。
+lamp|声光指示未核验|lamp.MISMATCH|indicator gate|I02 I01 I03|业务灯态映射与执行回读|目标灯态、执行回读与实际亮灯是不同证据。实际亮度和声音需现场核实。
+port|端口未枚举或未打开|PORT_ABSENT NOT_OPEN|ports health|C01 C02 C03|设备连接与串口枚举|端点随转接器变化，枚举列表为空不等于端口缺失。先分辨系统是否枚举和进程是否打开。
+serial|下位机回读失败|error status_error parameters_error last_error|health ports|C03 C04 C05 M04|设备通信错误字段|先核具体设备和错误码。通信参数、地址、接线只是假设，不能从业务管道忙推断总线故障。
+transfer|回传延迟或缺帧|-|window history|C07 C08|接收端时间窗口与归档回执|按应收时间、心跳、发送队列和回执区分断网和归档积压。缺帧不代表主机故障。
+host|主机负载偏高|ipc.CPU_HIGH ipc.MEMORY_HIGH|ipc trend:ipc.cpu_pct trend:ipc.memory_pct|P01 P09 P10|agent.rs · 资源规则|核对连续样本和进程资源占用。CPU 或内存达到 90% 是预警线，不是故障根因。
+storage|磁盘不足或写盘失败|ipc.DISK_LOW measurement.disk_writes_failed|ipc measurement trend:measurement.disk_writes_failed|P02 P03 P09|agent.rs · 资源与写盘计数|确认实际归档盘、写入失败增长和 backlog；系统盘剩余空间不一定代表归档盘。
+stream|显示队列丢帧|stream.dropped_frames|stream measurement trend:stream.dropped_frames|P04 P10 P01|显示帧队列记录|比较 dropped_frames、采集成功数和写盘成功数，区分界面和采集问题。
+algorithm|预测失败或结果重复|prediction.failed|prediction stream spectrometer_channels|P05 P06 P07|算法服务与输入约定|先核任务是否启用、输入帧是否变化。结果相同还需核对本机未舍入结果，不能凭摘要认定谱相同。

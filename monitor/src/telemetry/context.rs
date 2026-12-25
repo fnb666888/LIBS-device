@@ -14,8 +14,75 @@ static FAULTS: LazyLock<Vec<Value>> = LazyLock::new(|| {
 }).collect()
 });
 
+#[derive(Serialize)]
+struct Route {
+    id: &'static str,
+    title: &'static str,
+    rules: Vec<&'static str>,
+    refs: Vec<&'static str>,
+    locations: Vec<&'static str>,
+    source: &'static str,
+    check: &'static str,
+}
+static ROUTES: LazyLock<Vec<Route>> = LazyLock::new(|| {
+    include_str!("../../config/fault-links.psv")
+        .lines()
+        .filter(|s| !s.starts_with('#') && !s.is_empty())
+        .map(|s| {
+            let fields: Vec<_> = s.split('|').collect();
+            let [id, title, rules, refs, locations, source, check] = fields.as_slice() else {
+                panic!("invalid fault map row: {s}")
+            };
+            Route {
+                id,
+                title,
+                rules: rules.split_whitespace().filter(|x| *x != "-").collect(),
+                refs: refs.split_whitespace().collect(),
+                locations: locations.split_whitespace().collect(),
+                source,
+                check,
+            }
+        })
+        .collect()
+});
+fn route_for(key: &str) -> Option<&'static Route> {
+    // Device-specific conditions take priority over generic errors on the same interface.
+    let (_, rule) = key.split_once('.')?;
+    ROUTES
+        .iter()
+        .find(|r| r.rules.contains(&key))
+        .or_else(|| ROUTES.iter().find(|r| r.rules.contains(&rule)))
+}
+
+// Quality flags and read failures explain a snapshot; neither is a new hardware fault.
+fn observations(e: &Entry) -> (Vec<Value>, Vec<Value>) {
+    let mut signals = Vec::new();
+    let mut events = Vec::new();
+    for (key, issue) in &e.report.issues {
+        if let Some(r) = route_for(key) {
+            let i = json!(issue);
+            signals.push(json!({"route":r.id,"key":key,"kind":i["kind"],"at":i["last"],"confirmed":i["confirmed"],"recovered":i["recovered"],"detail":i["detail"]}));
+        }
+    }
+    let mut humidity = Vec::new();
+    for sample in &e.frame.samples {
+        if !sample.errors.is_empty() {
+            events.push(json!({"at":sample.at,"errors":clean(&json!(sample.errors)),"gate":sample.status["gate"]["state"],"parameters_ready":sample.settings["readiness"]["ready"],"stream_index":sample.stream["frame_index"],"shots_failed":sample.measurement["shots_failed"],"intensity":sample.diagnostics["intensity"]["state"]}));
+        }
+        if let Some(n) = sample.diagnostics["air_conditioner"]["humidity_percent"].as_f64() {
+            humidity.push(n);
+        }
+    }
+    if humidity.len() >= 2 && humidity.iter().all(|n| *n == 0.) {
+        signals.push(json!({"route":"humidity","key":"air_conditioner.humidity_percent","kind":"quality","confirmed":false,"recovered":false,"detail":format!("本帧 {} 条有效湿度读数全部为 0；只说明读数不变，尚不能判定探头损坏。",humidity.len())}));
+    }
+    (signals, events)
+}
+
 pub(super) async fn library() -> Json<Value> {
-    Json(json!({"version":KB["version"],"knowledge":KB["knowledge"],"faults":*FAULTS}))
+    Json(
+        json!({"version":KB["version"],"knowledge":KB["knowledge"],"faults":*FAULTS,"routes":*ROUTES}),
+    )
 }
 
 pub(super) fn lookup_fault(id: &str) -> Option<String> {
@@ -152,10 +219,18 @@ fn candidates(e: &Entry, key: &str, q: &str) -> Vec<Value> {
         Some(19) => "M12",
         _ => "",
     };
+    let route = route_for(key);
     let mut list = Vec::new();
     for entry in FAULTS.iter() {
         let id = entry["id"].as_str().unwrap();
-        let mut score = 0;
+        let mut score = if let Some(r) = route {
+            let Some(pos) = r.locations.iter().position(|&loc| loc == id) else {
+                continue;
+            };
+            (r.locations.len() - pos) as i32
+        } else {
+            0
+        };
         if rule == "LASER_INTERLOCK"
             && ((id == "L01" && d["laser"]["interlock_1"] == true)
                 || (id == "L02" && d["laser"]["interlock_2"] == true))
@@ -194,7 +269,7 @@ fn candidates(e: &Entry, key: &str, q: &str) -> Vec<Value> {
             if tag == rule {
                 score += 20;
             }
-            if tag.len() > 4 && detail.contains(tag) {
+            if tag.chars().count() > 4 && tag != "error" && detail.contains(tag) {
                 score += 35;
             }
             if q.to_lowercase().contains(&tag.to_lowercase()) {
@@ -245,10 +320,12 @@ pub(super) struct Context {
     pub rows: Vec<(String, String)>,
     pub groups: Vec<Value>,
     pub related: Vec<Value>,
+    signals: Vec<Value>,
+    events: Vec<Value>,
 }
 impl Context {
     pub fn view(&self, e: &Entry) -> Value {
-        json!({"frame_id":e.report.id,"version":KB["version"],"fault_count":FAULTS.len(),"investigations":self.groups,"related":self.related,"records":self.rows.iter().map(|(id,text)|json!({"id":id,"text":text})).collect::<Vec<_>>()})
+        json!({"frame_id":e.report.id,"version":KB["version"],"fault_count":FAULTS.len(),"signals":self.signals,"events":self.events,"investigations":self.groups,"related":self.related,"records":self.rows.iter().map(|(id,text)|json!({"id":id,"text":text})).collect::<Vec<_>>()})
     }
 }
 
@@ -285,6 +362,34 @@ pub(super) fn build(w: &Watch, e: &Entry, q: &str) -> Context {
             "design:status".into(),
             "尚无现场设计图，位置只定位到功能部位，未核实器件、线号不得补猜。".into(),
         ));
+    }
+    let (signals, events) = observations(e);
+    rows.push(("events".into(), json!(events).to_string()));
+    for r in ROUTES
+        .iter()
+        .filter(|r| signals.iter().any(|s| s["route"] == r.id))
+    {
+        rows.push((
+            format!("kb:route:{}", r.id),
+            format!("{}。{}。依据：{}。只用于核查。", r.title, r.check, r.source),
+        ));
+    }
+    if let Some(observation) = signals.iter().find(|s| s["route"] == "humidity") {
+        rows.push((
+            "quality:humidity".into(),
+            observation["detail"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
+        ));
+        if let Some(route) = ROUTES.iter().find(|r| r.id == "humidity") {
+            for code in &route.locations {
+                let id = format!("fault:{code}");
+                if let Some(text) = lookup_fault(&id) {
+                    rows.push((id, text));
+                }
+            }
+        }
     }
     let mut groups = Vec::new();
     let mut add = |list: &[Value]| {
@@ -391,6 +496,8 @@ pub(super) fn build(w: &Watch, e: &Entry, q: &str) -> Context {
         rows,
         groups,
         related,
+        signals,
+        events,
     }
 }
 
@@ -421,5 +528,77 @@ pub(super) fn rerank(groups: &mut [Value], rankings: &Value) {
                 .collect::<Vec<_>>()
         );
         g["source"] = json!("model");
+    }
+}
+
+#[cfg(test)]
+mod graph_tests {
+    use super::super::super::tests::clean as sample_frame;
+    use super::*;
+    use std::collections::BTreeSet;
+    #[test]
+    fn every_location_is_linked_and_rules_do_not_cross_devices() {
+        let ids: BTreeSet<_> = FAULTS.iter().map(|f| f["id"].as_str().unwrap()).collect();
+        assert_eq!(ids.len(), FAULTS.len());
+        let links: BTreeSet<_> = ROUTES
+            .iter()
+            .flat_map(|r| r.locations.iter().copied())
+            .collect();
+        assert_eq!(links, ids);
+        let mut routes = BTreeSet::new();
+        for r in ROUTES.iter() {
+            assert!(routes.insert(r.id));
+            assert!(!r.refs.is_empty() && !r.source.is_empty());
+        }
+        assert_eq!(route_for("spectrometers.NOT_OPEN").unwrap().id, "spec");
+        assert_eq!(route_for("vfd.NOT_OPEN").unwrap().id, "port");
+        assert_eq!(
+            route_for("air_conditioner.status_error").unwrap().id,
+            "serial"
+        );
+    }
+    #[test]
+    fn pipe_busy_keeps_each_event_and_does_not_implicate_rs485() {
+        let mut frame = sample_frame();
+        for s in &mut frame.samples {
+            s.diagnostics["air_conditioner"]["humidity_percent"] = json!(0);
+        }
+        frame.samples[7]
+            .errors
+            .push("param_get: (os error 231)".to_owned());
+        frame.samples[7].settings = Value::Null;
+        frame.samples[16]
+            .errors
+            .push("spectrum_stream: (os error 231)".to_owned());
+        frame.samples[16].stream = Value::Null;
+        let cfg = Config::load(Path::new("config/libs-dx.toml")).unwrap();
+        let report = agent::analyze(&cfg, &frame, None);
+        let mut e = Entry {
+            received: frame.start + PERIOD,
+            frame,
+            report,
+        };
+        let (signals, events) = observations(&e);
+        assert_eq!(events.len(), 2);
+        assert!(events[0]["parameters_ready"].is_null());
+        assert!(events[1]["stream_index"].is_null());
+        assert!(signals.iter().any(|s| s["route"] == "humidity"
+            && s["kind"] == "quality"
+            && s["confirmed"] == false));
+        assert!(
+            signals
+                .iter()
+                .any(|s| s["route"] == "pipe" && s["recovered"] == true)
+        );
+        let ranked = candidates(&e, "ipc.SOURCE", "");
+        assert_eq!(
+            ranked
+                .iter()
+                .map(|f| f["id"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["C06", "C09", "C10"]
+        );
+        e.frame.samples[0].diagnostics["air_conditioner"]["humidity_percent"] = json!(52.1);
+        assert!(!observations(&e).0.iter().any(|s| s["route"] == "humidity"));
     }
 }

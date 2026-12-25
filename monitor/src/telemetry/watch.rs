@@ -516,6 +516,7 @@ async fn workspace(req: Request) -> Response {
         "/" => ("index.html", "text/html; charset=utf-8"),
         "/main.js" => ("main.js", "text/javascript; charset=utf-8"),
         "/evidence.js" => ("evidence.js", "text/javascript; charset=utf-8"),
+        "/fault-map.js" => ("fault-map.js", "text/javascript; charset=utf-8"),
         "/style.css" => ("style.css", "text/css; charset=utf-8"),
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
@@ -593,6 +594,7 @@ pub(super) async fn serve(cfg: Config, dir: PathBuf, station: String, token: Str
             .route("/", get(workspace))
             .route("/main.js", get(workspace))
             .route("/evidence.js", get(workspace))
+            .route("/fault-map.js", get(workspace))
             .route("/style.css", get(workspace))
             .with_state(w.clone());
         tokio::spawn(async move {

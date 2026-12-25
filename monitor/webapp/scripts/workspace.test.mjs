@@ -76,10 +76,38 @@ globalThis.fetch = async (path, opts) => {
       data = { fresh: true, at: t };
       break;
     case 'knowledge':
-      data = { faults: issue.top3 };
+      data = {
+        faults: issue.top3,
+        version: 'test',
+        routes: [
+          {
+            id: 'weak',
+            title: '强度偏弱',
+            rules: ['intensity.WEAK'],
+            refs: ['gate'],
+            locations: ['O01', 'O02', 'O03'],
+            source: '规则',
+            check: '核对强度',
+          },
+          {
+            id: 'coupling',
+            title: '核对光纤',
+            rules: [],
+            refs: ['laser'],
+            locations: ['O02'],
+            source: '现场核查',
+            check: '检查端面',
+          },
+        ],
+      };
       break;
     case 'context':
-      data = { frame_id, records, investigations: [] };
+      data = {
+        frame_id,
+        records,
+        investigations: [],
+        signals: [{ route: 'weak', key: 'intensity.WEAK', detail: '历史低强度', recovered: true, at: t }],
+      };
       break;
     case 'ask':
       data = {
@@ -130,6 +158,22 @@ test('对话固定观测、证据选择、可复用工具、现场记录与换�
   try {
     assert.match(document.body.textContent, /COM98/);
     assert.doesNotMatch(document.body.textContent, /COM11/);
+
+    click('map');
+    const map = document.getElementById('map');
+    assert.equal(map.open, true);
+    assert.match(map.textContent, /历史低强度/);
+    const hit = (key) => map.querySelector(`[data-map="${key}"]`).click();
+    hit('loc:O02');
+    hit('related:coupling');
+    assert.match(map.textContent, /检查端面/);
+    hit('group:*');
+    assert.equal(map.querySelectorAll('.fm-menu button').length, 1);
+    hit('loc:O02');
+    hit('pin:O02');
+    assert.equal(map.open, false);
+    assert.ok(find('remove:fault:O02'));
+    click('remove:fault:O02');
     click('side:knowledge');
     input('search', '耦合');
     click('cite:-1:fault:O02');
