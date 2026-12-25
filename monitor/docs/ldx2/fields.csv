@@ -1,0 +1,115 @@
+﻿id,key,含义,单位,来源或上下文
+0x01,opened,已打开,,通用状态
+0x02,configured,已配置,,通用状态
+0x03,endpoint,连接端点,,通用状态
+0x04,model,型号,,通用状态
+0x05,note,备注,,通用状态
+0x06,error,错误,,通用状态
+0x07,running,运行中,,通用状态
+0x08,available,可用,,通用状态
+0x09,state,状态,,通用状态
+0x0A,detail,详情,,通用状态
+0x0B,enabled,启用,,通用状态
+0x0C,summary,汇总,,通用状态
+0x0D,health,设备健康,,通用状态
+0x0E,all_required_open,全部必要接口已打开,,通用状态
+0x0F,log_records,日志记录数,,通用状态
+0x10,rangefinder,测距仪,,COM7 测距仪
+0x11,distance_mm,距离,mm,COM7 测距仪
+0x12,confidence_percent,置信度,%,COM7 测距仪
+0x13,sample_counter,采样计数,,COM7 测距仪
+0x20,indicator,状态灯,,COM8 灯态核验
+0x21,intent,目标灯态,,COM8 灯态核验
+0x22,applied,执行及核验成功,,COM8 灯态核验
+0x23,last_error,最后错误,,COM8 灯态核验
+0x30,laser,激光器,,COM10 激光器
+0x31,work_state,工作状态,,COM10 激光器
+0x32,q_gate_open,光闸开,,COM10 激光器
+0x33,interlock_1,联锁1闭合,,COM10 激光器；businessd 已将原始 0 转换为 true
+0x34,interlock_2,联锁2闭合,,COM10 激光器；businessd 已将原始 0 转换为 true
+0x35,emergency_stop,急停触发,,COM10 激光器
+0x36,overtemperature,过温,,COM10 激光器
+0x37,fault_bits,故障位,,COM10 激光器
+0x38,discharge_counter,放电计数,,COM10 激光器
+0x39,laser_running,出光会话运行中,,COM10 激光器；软件会话标志，不证明实际出光
+0x40,motor,变频器,,COM11 SU300
+0x41,frequency_hz,输出或设置频率,Hz,motor 中为输出频率；settings 中为设定频率
+0x42,reference_hz,给定频率,Hz,COM11 SU300
+0x43,fault_code,故障码,,COM11 SU300
+0x44,input_word,输入端子字,,COM11 SU300
+0x45,direction,方向,,COM11 SU300
+0x46,stopped,停机已确认,,COM11 SU300
+0x47,communication_control,通讯控制,,COM11 SU300
+0x48,jogging,点动中,,COM11 SU300
+0x49,jog_requested,点动请求,,COM11 SU300
+0x4A,jog_ms,点动时长,ms,COM11 SU300
+0x4B,stop_pending,停机待确认,,COM11 SU300
+0x4C,forward_limit,正向限位,,COM11 SU300；配置对应掩码才有值
+0x4D,reverse_limit,反向限位,,COM11 SU300；配置对应掩码才有值
+0x4E,control_enabled,控制启用,,COM11 SU300
+0x4F,jog_error,点动错误,,COM11 SU300
+0x50,air_conditioner,空调,,COM12 空调
+0x51,temperature_c,柜内温度,°C,COM12 空调
+0x52,humidity_percent,湿度,%RH,COM12 空调；本次原始值 0 的有效性待现场核实
+0x53,mode_code,模式码,,COM12 空调
+0x54,power_on,电源,,COM12 空调
+0x55,cooling,制冷,,COM12 空调
+0x56,heating,加热,,COM12 空调
+0x57,indoor_fan_on,内风机,,COM12 空调
+0x58,outdoor_fan_on,外风机,,COM12 空调
+0x59,alarms,报警列表,,COM12 空调
+0x5A,fault,空调故障,,COM12 空调
+0x5B,status_error,状态错误,,COM12 空调
+0x5C,parameters_error,参数错误,,COM12 空调
+0x60,spectrometer_channels,光谱通道列表,,USB 光谱仪
+0x61,serial,序列号,,USB 光谱仪
+0x62,name,名称,,USB 光谱仪
+0x63,pixels,像素数,,USB 光谱仪
+0x64,wavelength_min_nm,波长下限,nm,USB 光谱仪
+0x65,wavelength_max_nm,波长上限,nm,USB 光谱仪
+0x66,spectrometer,光谱仪,,USB 光谱仪
+0x70,gate,就绪判定,,就绪与测量
+0x71,allowed,允许测量,,就绪与测量
+0x72,armed,已布防,,就绪与测量
+0x73,blocked_by,阻止原因,,就绪与测量
+0x74,warnings,警告,,就绪与测量
+0x75,laser_readable,激光状态可读,,就绪与测量
+0x76,stop_confirmation,停机确认,,就绪与测量
+0x77,stop_error,停机错误,,就绪与测量
+0x78,faulted,任务故障,,就绪与测量
+0x79,laser_session_active,激光会话,,就绪与测量
+0x7A,shots_captured,采集成功,,就绪与测量
+0x7B,shots_failed,采集失败,,就绪与测量
+0x7C,disk_writes_ok,写盘成功,,就绪与测量
+0x7D,disk_writes_failed,写盘失败,,就绪与测量
+0x7E,disk_backlog,待写盘数,,就绪与测量
+0x7F,last_error_code,最近错误码,,就绪与测量
+0x80,frame_index,帧号,,帧队列与预测
+0x81,delivered_frames,已交付帧数,,帧队列与预测
+0x82,dropped_frames,队列丢帧数,,帧队列与预测
+0x83,subscribers,订阅数,,帧队列与预测
+0x84,last_error_message,最近错误说明,,帧队列与预测
+0x85,prediction,成分预测,,帧队列与预测
+0x86,branch,算法分支,,帧队列与预测
+0x87,error_code,错误码,,帧队列与预测
+0x88,processing,正在处理,,帧队列与预测
+0x89,completed,完成数,,帧队列与预测
+0x8A,ineligible,不满足计算条件数,,帧队列与预测
+0x8B,failed,失败数,,帧队列与预测
+0x8C,skipped_frames,已跳过帧数,,帧队列与预测
+0x90,groups,参数组,,软件配置
+0x91,readiness,参数齐备信息,,软件配置
+0x92,values,配置值,,软件配置
+0x93,complete,组完整,,软件配置
+0x94,ready,已齐备,,软件配置
+0x95,integration_ms,积分时间,ms,软件配置
+0x96,integration_delay_ns,积分延迟,ns,软件配置
+0x97,capture_timeout_ms,采集超时,ms,软件配置
+0x98,discharge_current_a,设定放电电流,A,软件配置
+0x99,pulse_width_us,设定脉宽,µs,软件配置
+0x9A,discharge_delay_us,设定放电延迟,µs,软件配置
+0x9B,q_delay_us,设定Q延迟,µs,软件配置
+0x9C,q_warmup_s,设定Q预热,s,软件配置
+0x9D,min_discharges,设定最少放电次数,,软件配置
+0x9E,settle_timeout_ms,自适应超时,ms,软件配置
+0x9F,emission_hold_ms,出光保持时间,ms,软件配置

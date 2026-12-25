@@ -1,0 +1,3052 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>LIBS-DX · 值守与交互</title>
+    <style>
+      :root {
+        --ink: #163142;
+        --dim: #5b7180;
+        --edge: #dbe5ec;
+        --teal: #007c75;
+        --blue: #2869d7;
+        --bg: #f2f6f9;
+        --soft: #e4f5f1;
+        color: var(--ink);
+        background: var(--bg);
+        font:
+          14px/1.55 "Segoe UI",
+          "Microsoft YaHei UI",
+          "PingFang SC",
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body,
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+      button,
+      select {
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.48;
+        cursor: default;
+      }
+      button {
+        background: white;
+        border: 1px solid var(--edge);
+        border-radius: 7px;
+        padding: 7px 13px;
+        white-space: nowrap;
+      }
+      button:hover:not(:disabled) {
+        border-color: #58a7ad;
+      }
+      button:focus-visible,
+      summary:focus-visible,
+      select:focus-visible {
+        outline: 3px solid #62c8bb;
+      }
+      button.primary {
+        background: var(--teal);
+        color: white;
+        border-color: var(--teal);
+      }
+      input,
+      select {
+        min-width: 0;
+        border: 1px solid #cad8e1;
+        background: #fff;
+        border-radius: 7px;
+        padding: 7px 10px;
+      }
+      header {
+        background: #112d40;
+        color: white;
+      }
+      header > div,
+      main {
+        max-width: 1540px;
+        margin: auto;
+        padding: 0 3.4vw;
+      }
+      .row,
+      nav,
+      form,
+      header > div {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      header > div {
+        min-height: 65px;
+        gap: 20px;
+      }
+      header b {
+        display: flex;
+        gap: 11px;
+        align-items: center;
+        font:
+          700 21px "Segoe UI",
+          Arial;
+        letter-spacing: 0.02em;
+      }
+      header svg {
+        color: #63ddc8;
+        width: 34px;
+        height: 34px;
+      }
+      nav {
+        gap: 0;
+      }
+      nav button {
+        background: none;
+        border: 0;
+        border-radius: 0;
+        border-bottom: 3px solid transparent;
+        color: #a9c1ce;
+        padding: 21px 16px 18px;
+      }
+      nav button.on {
+        border-color: #60dbbf;
+        color: white;
+        background: #ffffff09;
+      }
+      .end {
+        margin-left: auto;
+      }
+      #station {
+        font:
+          13px Consolas,
+          monospace;
+        color: #c1d3df;
+      }
+      header .end {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+      }
+      #net {
+        font-size: 13px;
+        color: #a6efdd;
+      }
+      #net.off {
+        color: #ffbc98;
+      }
+      #net:before,
+      .tag:before {
+        content: "";
+        display: inline-block;
+        vertical-align: 2px;
+        background: currentColor;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        margin-right: 7px;
+      }
+      .clock {
+        color: #9cbbcb;
+        font-size: 13px;
+      }
+      main {
+        padding-top: 23px;
+        padding-bottom: 36px;
+      }
+      h1 {
+        font-size: 23px;
+        line-height: 1.35;
+        letter-spacing: 0.01em;
+      }
+      h2 {
+        font-size: 17px;
+      }
+      h3 {
+        font-size: 15px;
+      }
+      small,
+      .sub {
+        font-size: 12px;
+        color: var(--dim);
+      }
+      .sub {
+        margin-top: 4px;
+      }
+      .tools {
+        gap: 8px;
+      }
+      #window {
+        max-width: 265px;
+      }
+      #banner {
+        margin: 17px 0;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 58px;
+        padding: 10px 16px;
+        border: 1px solid #c4e2dd;
+        border-radius: 10px;
+        background: #e6f5f1;
+        color: #075e57;
+        flex-wrap: wrap;
+      }
+      #banner.warn,
+      .tag.warn {
+        color: #925408;
+        background: #fff3da;
+        border-color: #eed9ad;
+      }
+      #banner.bad,
+      .tag.bad {
+        color: #ac3439;
+        background: #ffeded;
+        border-color: #f2cacc;
+      }
+      #banner.neutral,
+      .tag.neutral {
+        color: #455f77;
+        background: #eaf0f7;
+        border-color: #d3dfea;
+      }
+      #banner b {
+        font-size: 16px;
+      }
+      .dotring {
+        border: 1px solid currentColor;
+        border-radius: 50%;
+        width: 22px;
+        height: 22px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      #banner span.end {
+        font-size: 13px;
+      }
+      .devices {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .card,
+      .panel {
+        background: white;
+        border: 1px solid var(--edge);
+        box-shadow: 0 2px 5px #132f4603;
+        border-radius: 12px;
+        min-width: 0;
+      }
+      .panel {
+        padding: 18px 20px;
+      }
+      .card {
+        padding: 15px 17px;
+        white-space: normal;
+        text-align: left;
+        display: block;
+      }
+      .card:hover {
+        box-shadow: 0 3px 10px #173a4b09;
+      }
+      .card .row {
+        gap: 9px;
+      }
+      .ic {
+        height: 32px;
+        width: 32px;
+        display: grid;
+        place-items: center;
+        background: #edf4fb;
+        border-radius: 9px;
+        color: #3068a3;
+      }
+      .ic svg {
+        width: 21px;
+        height: 21px;
+      }
+      .port {
+        font:
+          12px Consolas,
+          monospace;
+        color: #698195;
+      }
+      .tag {
+        border-radius: 5px;
+        padding: 3px 8px;
+        color: var(--teal);
+        background: var(--soft);
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .values {
+        margin-top: 13px;
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 10px;
+      }
+      .val {
+        min-width: 0;
+      }
+      .val + .val {
+        border-left: 1px solid #e7edf2;
+        padding-left: 14px;
+      }
+      .val strong {
+        display: block;
+        font-size: 19px;
+        line-height: 1.35;
+        margin-top: 4px;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+      .val small {
+        font-weight: 400;
+        margin-left: 4px;
+      }
+      .val .txt {
+        font-size: 16px;
+        padding-top: 3px;
+      }
+      .val .dim {
+        color: #8b9ba7;
+      }
+      .vlabel {
+        color: var(--dim);
+        font-size: 12px;
+      }
+      .panes {
+        display: grid;
+        grid-template-columns: 1.35fr 1fr;
+        gap: 14px;
+        margin-top: 15px;
+      }
+      .chart {
+        width: 100%;
+        height: 202px;
+        position: relative;
+        margin-top: 10px;
+      }
+      .chart svg {
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+      .chart .empty {
+        display: grid;
+        place-items: center;
+        height: 100%;
+        color: var(--dim);
+      }
+      .tip {
+        background: #112d40;
+        color: #fff;
+        padding: 5px 9px;
+        border-radius: 6px;
+        position: absolute;
+        pointer-events: none;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .statbar {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 10px;
+        margin-top: 15px;
+      }
+      .statbar h2 {
+        grid-column: 1/-1;
+      }
+      .statbar .val + .val {
+        border: none;
+        padding: 0;
+      }
+      .chip {
+        font-size: 12px;
+        background: #f0f5fa;
+        color: #315573;
+        padding: 4px 8px;
+        border-radius: 5px;
+      }
+      .muted {
+        color: var(--dim);
+      }
+      .link {
+        background: none;
+        color: var(--teal);
+        border: 0;
+        padding: 3px;
+        font-weight: 600;
+      }
+      .spacer {
+        height: 14px;
+      }
+      .item {
+        padding: 14px 0;
+        border-bottom: 1px solid var(--edge);
+        overflow-wrap: anywhere;
+      }
+      .item:last-child {
+        border: 0;
+      }
+      details summary {
+        cursor: pointer;
+        padding: 9px 0;
+        color: var(--teal);
+      }
+      pre {
+        padding: 14px 16px;
+        background: #f3f7fa;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        max-height: 390px;
+        overflow: auto;
+        border-radius: 8px;
+        font:
+          13px/1.6 Consolas,
+          monospace;
+      }
+      #notice {
+        color: #ad3434;
+      }
+      #notice:not(:empty) {
+        padding: 14px;
+        background: #fff1eb;
+        margin: 10px 0;
+      }
+      #login {
+        max-width: 460px;
+        margin: 12vh auto;
+      }
+      #login p {
+        margin: 15px 0;
+      }
+      form input {
+        flex: 1;
+      }
+      #chartBig {
+        height: 330px;
+      }
+      #dialog {
+        max-height: 400px;
+        overflow: auto;
+      }
+      .msg {
+        margin: 10px 0;
+        padding: 12px;
+        background: var(--bg);
+        border-radius: 8px;
+        overflow-wrap: anywhere;
+      }
+      .question {
+        margin-left: 20px;
+        background: var(--soft);
+      }
+      .drawer {
+        position: fixed;
+        inset: 0;
+        background: #16314255;
+        display: flex;
+        justify-content: flex-end;
+        z-index: 4;
+      }
+      .drawer > section {
+        background: white;
+        width: min(540px, 100vw);
+        height: 100%;
+        overflow: auto;
+        padding: 24px;
+        box-shadow: -5px 0 26px #16314220;
+      }
+      .kv {
+        display: flex;
+        justify-content: space-between;
+        gap: 15px;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--edge);
+      }
+      .kv > span {
+        color: var(--dim);
+      }
+      .kv > b {
+        text-align: right;
+        max-width: 68%;
+        overflow-wrap: anywhere;
+      }
+      .iconbtn {
+        padding: 6px 11px;
+      }
+      #specSel {
+        max-width: 100%;
+      }
+      #specDetails {
+        margin: 12px 0;
+      }
+      footer {
+        font-size: 12px;
+        color: #647d8e;
+        padding: 16px 0;
+      }
+      .issueTitle {
+        font-weight: 600;
+      }
+      .hidden,
+      [hidden] {
+        display: none !important;
+      }
+      .pillbox {
+        padding: 13px 0;
+      }
+      .pillbox button.on {
+        background: var(--teal);
+        color: white;
+      }
+      #window,
+      #specSel,
+      #channel {
+        font-size: 13px;
+      }
+      @media (min-width: 1550px) {
+        header > div,
+        main {
+          padding-left: 45px;
+          padding-right: 45px;
+        }
+      }
+      @media (max-width: 1100px) {
+        header > div {
+          gap: 10px;
+        }
+        header .end {
+          gap: 8px;
+        }
+        .clock {
+          display: none;
+        }
+        .val + .val {
+          padding-left: 8px;
+        }
+        .card {
+          padding: 12px;
+        }
+        .card .row {
+          gap: 7px;
+        }
+        .values {
+          gap: 6px;
+        }
+        .val strong {
+          font-size: 17px;
+        }
+        .val .txt {
+          font-size: 15px;
+        }
+        .panel {
+          padding: 14px;
+        }
+        .port {
+          font-size: 11px;
+        }
+        nav button {
+          padding-inline: 11px;
+        }
+      }
+      @media (max-width: 940px) {
+        .devices {
+          grid-template-columns: 1fr 1fr;
+        }
+        .panes {
+          grid-template-columns: 1fr;
+        }
+        .statbar {
+          grid-template-columns: repeat(3, 1fr);
+        }
+        header > div {
+          padding-top: 14px;
+        }
+        nav {
+          order: 3;
+          width: 100%;
+          justify-content: space-between;
+        }
+        nav button {
+          padding: 12px 9px 10px;
+        }
+        #banner span.end {
+          margin-left: 0;
+        }
+        .tools {
+          margin-left: 0;
+        }
+      }
+      @media (max-width: 590px) {
+        .devices {
+          grid-template-columns: 1fr;
+        }
+        .statbar {
+          grid-template-columns: 1fr 1fr;
+        }
+        header b {
+          font-size: 17px;
+        }
+        #station {
+          display: none;
+        }
+        #window {
+          max-width: 205px;
+        }
+        #banner {
+          gap: 8px;
+        }
+        .card {
+          padding: 15px;
+        }
+        .val strong {
+          font-size: 19px;
+        }
+        #sampleSel {
+          width: 100%;
+        }
+        .tools button {
+          padding-inline: 8px;
+        }
+        .row {
+          gap: 8px;
+        }
+        nav button {
+          font-size: 13px;
+          padding-inline: 5px;
+        }
+        .chart {
+          height: 175px;
+        }
+        .val + .val {
+          padding-left: 11px;
+        }
+      }
+      :root {
+        --bg: #fff;
+        --edge: #e6e9ee;
+        --ink: #141d2c;
+        --dim: #657184;
+        --teal: #444ce7;
+        --blue: #444ce7;
+        --soft: #eef2ff;
+        font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      }
+      body {
+        display: flex;
+        align-items: flex-start;
+        min-height: 100vh;
+        color: #344054;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        width: 242px;
+        flex: none;
+        height: 100vh;
+        overflow: auto;
+        border-right: 1px solid var(--edge);
+        background: #f8f9fb;
+        color: var(--ink);
+        padding: 19px 12px 12px;
+        display: flex;
+        flex-direction: column;
+      }
+      header > div {
+        display: block;
+        padding: 0 7px;
+        margin: 0 0 16px;
+        min-height: 0;
+      }
+      header b {
+        font-size: 17px;
+        gap: 10px;
+      }
+      header b small {
+        display: block;
+        font-size: 11px;
+        letter-spacing: 0.02em;
+        font-weight: 400;
+        margin-top: 2px;
+      }
+      header svg {
+        background: #172233;
+        color: white;
+        padding: 5px;
+        border-radius: 8px;
+        width: 33px;
+        height: 33px;
+      }
+      header nav {
+        display: flex;
+        gap: 3px;
+        align-items: stretch;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        order: 0;
+      }
+      header nav button,
+      .sidepick {
+        color: #344054;
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        text-align: left;
+        padding: 9px 12px;
+        min-height: 36px;
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      header nav button:hover,
+      .sidepick:hover {
+        background: #edf0f5 !important;
+        border-color: transparent !important;
+      }
+      header nav button.on,
+      header nav button.new {
+        background: #fff;
+        border: 1px solid #e4e8ed;
+        box-shadow: 0 1px 3px #11264608;
+        color: var(--ink);
+        font-weight: 600;
+      }
+      header nav button.new.on {
+        background: var(--soft);
+        color: var(--blue);
+        border-color: #d5d9fb;
+      }
+      nav button svg {
+        width: 17px;
+        height: 17px;
+        padding: 0;
+        background: none;
+        color: inherit;
+        border-radius: 0;
+      }
+      .navlabel {
+        margin: 18px 12px 4px;
+        color: var(--dim);
+        font-size: 12px;
+      }
+      .live {
+        height: 7px;
+        width: 7px;
+        border-radius: 100%;
+        background: #12a577;
+        display: inline-block;
+        margin: 0 5px;
+      }
+      .sidepick {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        width: 100%;
+        padding: 7px 12px;
+        line-height: 1.4;
+      }
+      .sidepick small {
+        display: block;
+        font-size: 11px;
+        margin-top: 4px;
+      }
+      header .sidebase {
+        padding: 12px 6px 0;
+        margin: auto 0 0;
+        border-top: 1px solid var(--edge);
+        font-size: 12px;
+      }
+      #net {
+        color: #067647;
+      }
+      #net.off {
+        color: #ba381d;
+      }
+      #station {
+        color: var(--ink);
+        font-size: 13px;
+      }
+      #clock {
+        color: var(--dim);
+      }
+      #sideCloud {
+        font-size: 12px;
+        color: var(--dim);
+        margin-top: 7px;
+      }
+      .mainnav {
+        margin-bottom: 14px;
+      }
+      main {
+        max-width: 1520px;
+        min-width: 0;
+        flex: 1;
+        margin: 0 auto;
+        padding: 0 28px 20px;
+      }
+      #panel > .row:first-child {
+        padding: 16px 0;
+        border-bottom: 1px solid var(--edge);
+        gap: 13px;
+      }
+      h1 {
+        font-size: 19px;
+        color: var(--ink);
+      }
+      h2 {
+        font-size: 15px;
+        color: var(--ink);
+      }
+      #banner {
+        margin: 17px 0;
+        background: #eefaf4;
+        color: #126749;
+        border-color: #d5ede0;
+        min-height: 52px;
+      }
+      #banner span.end {
+        margin-left: auto;
+      }
+      #banner.neutral {
+        color: #435777;
+        background: #f3f6fa;
+      }
+      #banner.bad {
+        color: #b42318;
+        background: #fff1ee;
+      }
+      #banner.warn {
+        color: #9c5813;
+        background: #fffaeb;
+      }
+      .tag {
+        background: #ecfdf3;
+        color: #067647;
+      }
+      .muted,
+      .sub {
+        line-height: 1.7;
+      }
+      section.panel,
+      article.panel,
+      button.card {
+        box-shadow: 0 1px 3px #10182806;
+      }
+      #watch,
+      .workgrid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(255px, 29%);
+        gap: 22px;
+      }
+      #watch[hidden] {
+        display: none !important;
+      }
+      .feed,
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+        min-width: 0;
+      }
+      .panel {
+        padding: 17px 18px;
+      }
+      .decisions {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .decisions > div {
+        padding: 13px 14px;
+        border: 1px solid var(--edge);
+        border-radius: 10px;
+      }
+      .decisions strong {
+        display: block;
+        font-size: 17px;
+        margin: 7px 0 4px;
+        color: var(--ink);
+      }
+      .eyebrow {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        color: #444ce7;
+        letter-spacing: 0.02em;
+      }
+      .tagline {
+        color: var(--dim);
+        font-size: 12px;
+        line-height: 1.6;
+        margin-top: 4px;
+      }
+      .feeditem {
+        display: flex;
+        gap: 12px;
+        padding: 12px 0;
+        align-items: flex-start;
+      }
+      .feeditem + .feeditem {
+        border-top: 1px solid var(--edge);
+      }
+      .feeditem > div {
+        min-width: 0;
+        flex: 1;
+        overflow-wrap: anywhere;
+      }
+      .feeditem p {
+        margin-top: 7px;
+      }
+      .avatar {
+        display: grid;
+        place-items: center;
+        background: var(--soft);
+        color: var(--teal);
+        font: 600 13px/1 "Segoe UI";
+        border-radius: 10px;
+        min-width: 35px;
+        height: 35px;
+      }
+      .avatar.green {
+        background: #e6f8f0;
+        color: #057659;
+      }
+      .ipcmeter {
+        background: #eef1f5;
+        height: 6px;
+        border-radius: 6px;
+        overflow: hidden;
+        margin: 7px 0 13px;
+      }
+      .ipcmeter div {
+        height: 100%;
+        background: #5e66e9;
+        border-radius: 6px;
+      }
+      .asideTitle {
+        color: #17233b;
+        font-weight: 600;
+      }
+      .kv {
+        font-size: 13px;
+        padding: 8px 0;
+      }
+      .hostbox .kv {
+        border: none;
+        padding: 4px 0;
+      }
+      .hostbox .row {
+        gap: 6px;
+      }
+      .hostbox .tag {
+        font-size: 11px;
+      }
+      .hostbox .tag:before {
+        vertical-align: 1px;
+      }
+      .hostbox .chip {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
+      .hostbox .sub {
+        margin: 5px 0 8px;
+      }
+      .hostbox h2 {
+        font-size: 15px;
+      }
+      .quick {
+        display: flex;
+        align-items: center;
+        padding: 11px 14px;
+        border: 1px solid #cfd5ed;
+        border-radius: 12px;
+        box-shadow: 0 3px 10px #343c7710;
+        margin: 10px 0;
+      }
+      .quick input {
+        border: 0;
+        box-shadow: none;
+        min-width: 0;
+        flex: 1;
+        outline: none;
+        padding: 5px 0;
+      }
+      .quick:focus-within {
+        border-color: #646be7;
+      }
+      .mutedBtn {
+        display: flex;
+        gap: 7px;
+        flex-wrap: wrap;
+        margin: 10px 0;
+      }
+      .mutedBtn button {
+        font-size: 12px;
+        padding: 6px 10px;
+        white-space: normal;
+        text-align: left;
+      }
+      .panel button.primary,
+      .quick button.primary {
+        background: #444ce7;
+        color: white;
+      }
+      .edgeHead {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+      }
+      .edgeHead h2 {
+        flex: 1;
+      }
+      .modelForm {
+        display: grid;
+        gap: 14px;
+        margin: 14px 0;
+      }
+      .modelForm label {
+        display: grid;
+        gap: 5px;
+        font-size: 13px;
+        font-weight: 500;
+      }
+      .modelForm .check {
+        display: flex;
+        align-items: center;
+        font-size: 13px;
+        gap: 8px;
+      }
+      .modelForm input[type="checkbox"] {
+        flex: none;
+        accent-color: #444ce7;
+        width: 16px;
+        height: 16px;
+      }
+      .check input {
+        margin: 0;
+      }
+      .apiTable {
+        font-size: 12px;
+        overflow: auto;
+      }
+      .apiTable code {
+        font:
+          12px Consolas,
+          monospace;
+        color: #4148ba;
+      }
+      .apiTable div {
+        padding: 8px 0;
+        border-bottom: 1px solid var(--edge);
+      }
+      .apiTable small {
+        display: block;
+      }
+      .workgrid.wide {
+        grid-template-columns: 1fr 1fr;
+      }
+      .caseNotes {
+        margin: 10px 0;
+      }
+      .caseNotes p {
+        margin: 6px 0;
+        border-left: 2px solid #cbcfff;
+        padding-left: 10px;
+      }
+      .caseCard {
+        margin-top: 14px;
+      }
+      .caseCard textarea {
+        display: block;
+        width: 100%;
+        font: inherit;
+        padding: 9px;
+        margin: 8px 0;
+        border: 1px solid var(--edge);
+        border-radius: 7px;
+      }
+      .feed .panel p {
+        line-height: 1.8;
+      }
+      .msg {
+        background: #f5f6f8;
+        border-radius: 10px;
+        padding: 13px 15px;
+        margin: 13px 0;
+      }
+      .msg.question {
+        background: #eef2ff;
+        margin-left: 10%;
+        color: #343c96;
+      }
+      .msg p {
+        line-height: 1.75;
+      }
+      #dialog {
+        max-height: 50vh;
+        min-height: 86px;
+      }
+      .actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .actions button {
+        white-space: normal;
+      }
+      .modelMsg {
+        font-size: 13px;
+        margin-top: 10px;
+        overflow-wrap: anywhere;
+      }
+      .metricline {
+        font-size: 13px;
+        display: flex;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .chart {
+        height: 185px;
+      }
+      .sessionempty {
+        font-size: 12px;
+        color: var(--dim);
+        padding: 4px 12px;
+      }
+      #caseNum {
+        margin-left: auto;
+        color: #515bc7;
+      }
+      .drawer {
+        z-index: 10;
+      }
+      #connection {
+        margin-bottom: 14px;
+      }
+      .spaced {
+        margin-top: 14px;
+      }
+      @media (max-width: 1200px) {
+        header {
+          width: 205px;
+        }
+        main {
+          padding: 0 18px;
+        }
+        #watch,
+        .workgrid {
+          gap: 13px;
+          grid-template-columns: minmax(0, 1fr) 253px;
+        }
+        .panel {
+          padding: 14px;
+        }
+        .devices {
+          grid-template-columns: 1fr 1fr;
+        }
+        .decisions > div {
+          padding: 11px;
+        }
+        .decisions strong {
+          font-size: 15px;
+        }
+      }
+      @media (max-width: 980px) {
+        #watch,
+        .workgrid,
+        .workgrid.wide {
+          grid-template-columns: 1fr;
+        }
+        .tools {
+          margin-left: 0;
+        }
+        .decisions {
+          gap: 7px;
+        }
+        .panes {
+          grid-template-columns: 1fr;
+        }
+        .tools {
+          flex-wrap: wrap;
+        }
+      }
+      @media (max-width: 780px) {
+        body {
+          display: block;
+        }
+        header {
+          position: static;
+          width: 100%;
+          height: auto;
+          padding: 10px 14px;
+          overflow: visible;
+        }
+        header > div {
+          margin: 0 0 8px;
+        }
+        header nav {
+          display: flex;
+          flex-direction: row;
+          flex-wrap: wrap;
+          justify-content: flex-start;
+        }
+        header nav button,
+        header nav button.new {
+          font-size: 12px;
+          padding: 6px 9px;
+          min-height: 28px;
+          gap: 5px;
+        }
+        .navlabel,
+        .sideRecent,
+        .sidebase,
+        .desktop {
+          display: none;
+        }
+        .mainnav {
+          margin: 0;
+        }
+        main {
+          padding: 0 12px;
+        }
+        .decisions {
+          grid-template-columns: 1fr;
+        }
+        .decisions > div {
+          padding: 9px 12px;
+        }
+        .decisions strong {
+          display: inline;
+          margin-left: 15px;
+        }
+        .eyebrow {
+          display: inline;
+        }
+        .devices {
+          grid-template-columns: 1fr;
+        }
+        #banner span.end {
+          margin-left: 0;
+        }
+        .workgrid.wide {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .watchRow {
+        display: grid;
+        grid-template-columns: 100px 55px minmax(0, 1fr) 82px;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 10px 2px;
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        border-top: 1px solid #edf0f5;
+        text-align: left;
+        font-size: 13px;
+      }
+      .watchRow:hover {
+        background: #fafbff;
+      }
+      .watchRow span.tag {
+        justify-self: end;
+      }
+      .readLine {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: #526279;
+      }
+      .watchRow .tag {
+        padding: 3px 7px;
+      }
+      .watchRow b {
+        font-size: 13px;
+      }
+      .watchRow .end {
+        margin-left: 0;
+      }
+      .edgeHead h2 {
+        white-space: nowrap;
+      }
+      .tag:before {
+        margin-right: 5px;
+      }
+      .watchRow .port {
+        font-size: 12px;
+      }
+      nav button[data-tab="chat"] {
+        color: #444ce7;
+      }
+      .sidebase #clock {
+        display: block;
+      }
+      .sidebase #net {
+        font-size: 12px;
+      }
+      #frameNav {
+        display: flex;
+      }
+      button[data-tab] i {
+        font-style: normal;
+        width: 17px;
+        text-align: center;
+        color: #667085;
+        font-size: 15px;
+      }
+      #watchIssues:empty {
+        display: none;
+      }
+      .sideRecent {
+        max-height: 150px;
+        overflow: auto;
+      }
+      .sideRecent button {
+        display: block;
+        width: 100%;
+      }
+      .hostbox summary {
+        font-size: 13px;
+      }
+      .hostbox .ipcmeter {
+        margin-bottom: 9px;
+      }
+      .metricline {
+        margin-top: 9px;
+      }
+      .hostbox .kv {
+        padding: 4px 0;
+      }
+      .modelForm input:not([type="checkbox"]),
+      .modelForm select {
+        width: 100%;
+      }
+      @media (max-width: 1150px) {
+        .watchRow {
+          grid-template-columns: 80px 48px minmax(0, 1fr) 77px;
+          gap: 5px;
+        }
+        .watchRow .readLine {
+          font-size: 12px;
+        }
+        .workgrid {
+          grid-template-columns: 1fr;
+        }
+        #banner span.end {
+          margin-left: 0;
+        }
+      }
+      @media (max-width: 690px) {
+        .watchRow {
+          grid-template-columns: 1fr 50px 85px;
+        }
+        .readLine {
+          grid-column: 1/4;
+          grid-row: 2;
+          white-space: normal;
+        }
+        .watchRow .tag {
+          grid-column: 3;
+          grid-row: 1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <b
+          ><svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+          >
+            <path d="M1 12h5l3-8 4 16 3-11 2 3h5" /></svg
+          ><span>LIBS-DX<small>仪器诊断工作台</small></span></b
+        >
+      </div>
+      <nav id="tabs" class="mainnav">
+        <button class="new" id="newTalk">＋　与 S2 沟通</button>
+        <div class="navlabel">常驻层</div>
+        <button data-tab="watch" class="on"><span class="live"></span>值守</button
+        ><button data-tab="cases"><i>▤</i>调查工单<span id="caseNum"></span></button>
+        <div class="sideRecent" id="recentCases"></div>
+        <div class="navlabel">沟通层 · S2</div>
+        <button data-tab="chat"><i>◯</i>交互</button>
+        <div class="sideRecent" id="recentTalk"></div>
+        <div class="navlabel">观测与复核</div>
+        <button data-tab="overview"><i>▦</i>整机监控</button><button data-tab="spectra"><i>∿</i>光谱归档</button
+        ><button data-tab="alerts"><i>◇</i>异常与巡检</button><button data-tab="frames"><i>▥</i>回传记录</button
+        ><button data-tab="provider"><i>⚙</i>API 与模型</button>
+      </nav>
+      <div class="sidebase">
+        <div class="row"><span id="station"></span><span id="net">连接中</span></div>
+        <div id="sideCloud"></div>
+        <span id="clock" class="clock"></span>
+      </div>
+    </header>
+    <main>
+      <div id="notice" role="alert"></div>
+      <section class="panel" id="login" hidden>
+        <h1>连接整机监控</h1>
+        <p class="muted">使用查看令牌查询仪器读数和历史记录。</p>
+        <form id="connect">
+          <input type="password" id="token" aria-label="查看令牌" placeholder="查看令牌" required /><button
+            class="primary"
+          >
+            连接
+          </button>
+        </form>
+      </section>
+      <div id="panel" hidden>
+        <div class="row">
+          <div>
+            <h1 id="title">值守</h1>
+            <p class="sub" id="stamp"></p>
+          </div>
+          <div class="end row tools">
+            <select id="window" aria-label="回传时段"></select
+            ><button id="refresh">刷新</button><button id="leave" hidden>退出</button>
+          </div>
+        </div>
+        <div id="banner" class="neutral">
+          <span class="dotring" id="flag">·</span><b id="verdict"></b><span id="stateNote"></span
+          ><span class="end" id="deadline"></span>
+        </div>
+        <section id="watch">
+          <div class="feed">
+            <div class="decisions">
+              <div>
+                <span class="eyebrow">S0 · 规则检测</span><strong id="s0"></strong>
+                <p id="s0note" class="tagline"></p>
+              </div>
+              <div>
+                <span class="eyebrow">S1 · 连续观测</span><strong id="s1"></strong>
+                <p class="tagline" id="s1note"></p>
+              </div>
+              <div>
+                <span class="eyebrow">S2 · 调查分析</span><strong id="s2"></strong>
+                <p class="tagline" id="s2note"></p>
+              </div>
+            </div>
+            <article class="panel">
+              <div class="edgeHead">
+                <h2>值守记录</h2>
+                <button class="link" data-go="frames">查看原帧 →</button>
+              </div>
+              <div id="timeline"></div>
+              <div id="watchIssues"></div>
+              <div class="actions">
+                <button id="investigate">建立调查工单</button><button id="reviewFrame">分析本帧</button
+                ><button class="link" data-go="overview">查看设备详情 →</button>
+              </div>
+              <p class="sub" id="reviewStatus"></p>
+            </article>
+            <article class="panel">
+              <div class="edgeHead">
+                <h2>设备观测</h2>
+                <small>所选回传时段</small>
+              </div>
+              <div id="watchDevices"></div>
+            </article>
+            <div>
+              <form class="quick" id="quick">
+                <input
+                  id="quickQ"
+                  maxlength="900"
+                  required
+                  placeholder="向 S2 提问，例如：这半小时有哪些异常？"
+                /><button class="primary">发送 ↗</button>
+              </form>
+              <p class="sub">问题绑定所选时段，证据和对话可在交互页复查。</p>
+            </div>
+          </div>
+          <aside class="stack">
+            <section id="hostbox" class="panel hostbox"></section>
+            <section class="panel">
+              <div class="edgeHead">
+                <h2>值守任务</h2>
+                <button class="link" data-go="cases">工单 →</button>
+              </div>
+              <div id="tasks"></div>
+            </section>
+            <section class="panel">
+              <div class="edgeHead">
+                <h2>S2 执行状态</h2>
+                <button class="link" data-go="provider">配置 →</button>
+              </div>
+              <p id="cloudCard"></p>
+              <p class="tagline" id="cloudHint"></p>
+            </section>
+          </aside>
+        </section>
+        <section id="chat" class="workgrid" hidden>
+          <div class="feed">
+            <article class="panel">
+              <div class="edgeHead">
+                <h2>与 S2 沟通</h2>
+                <button id="newChat" class="link">＋ 新对话</button>
+              </div>
+              <p id="context" class="sub"></p>
+              <div id="dialog"></div>
+              <div class="mutedBtn" id="suggest"></div>
+              <form id="ask" class="quick">
+                <input
+                  id="q"
+                  aria-label="问题"
+                  maxlength="900"
+                  required
+                  placeholder="对所选帧提问，或继续调查…"
+                /><button id="submit" class="primary">发送 ↗</button>
+              </form>
+              <p class="sub" id="askState"></p>
+              <button class="link spaced" id="chatTicket">用这段证据建立工单 →</button>
+            </article>
+            <article class="panel">
+              <h2>会话记录</h2>
+              <div id="threads"></div>
+            </article>
+          </div>
+          <aside class="stack">
+            <section class="panel">
+              <div class="edgeHead">
+                <h2>本帧证据</h2>
+                <button data-go="frames" class="link">原帧</button>
+              </div>
+              <div id="sources"></div>
+            </section>
+            <section class="panel">
+              <h2>自动巡检意见</h2>
+              <p id="chatReview" class="muted spaced"></p>
+            </section>
+          </aside>
+        </section>
+        <section id="cases" hidden>
+          <div class="row">
+            <h2>持续调查</h2>
+            <button class="end primary" id="openCase">新建工单</button>
+          </div>
+          <p class="sub">异常确认后自动建立工单，也可以手动登记。检查结果保留在原时段的证据下。</p>
+          <div id="listCases"></div>
+        </section>
+        <section id="provider" class="workgrid wide" hidden>
+          <div class="stack">
+            <article class="panel">
+              <div class="edgeHead">
+                <h2>模型服务 · S2</h2>
+                <span id="keyState" class="chip"></span>
+              </div>
+              <p class="sub">在笔记本本机配置。测试连接只发送一条测试问题，不会附带仪器记录。</p>
+              <form id="settingsForm" class="modelForm">
+                <label
+                  >模型来源<select id="vendor">
+                    <option value="deepseek">DeepSeek 官方 API</option>
+                    <option value="other">其他兼容 Chat Completions 的服务</option>
+                  </select></label
+                ><label
+                  >API 地址<input
+                    id="endpoint"
+                    type="url"
+                    required
+                    placeholder="https://api.example.com/v1" /></label
+                ><label
+                  >模型 ID<input
+                    id="modelName"
+                    list="modelList"
+                    required
+                    maxlength="128"
+                    placeholder="服务端提供的模型名称" /><datalist id="modelList">
+                    <option value="deepseek-v4-flash"></option>
+                    <option value="deepseek-v4-pro"></option></datalist></label
+                ><label
+                  >API Key<input
+                    type="password"
+                    id="secret"
+                    autocomplete="new-password"
+                    placeholder="仅在本机输入" /></label
+                ><label class="check"
+                  ><input type="checkbox" id="consent" />允许向当前接口发送所选帧诊断证据、工单记录和提问</label
+                ><label class="check"
+                  ><input type="checkbox" id="autoReview" />新帧归档后自动分析，也保留交互问答</label
+                >
+                <div class="actions">
+                  <button type="button" id="testModel">测试连接</button
+                  ><button class="primary">保存并启用</button
+                  ><button type="button" id="disableModel">停用模型</button>
+                </div>
+              </form>
+              <div class="modelMsg" id="modelResult" role="status"></div>
+            </article>
+            <article class="panel">
+              <h2>发送给模型的内容</h2>
+              <p class="tagline">
+                选定时段的末次读数、异常证据、变化序列、上一帧摘要、相关工单和提问。不会将原始光谱数组或控制权限交给模型。未启用时仍可运行规则值守和本地查数。
+              </p>
+            </article>
+          </div>
+          <article class="panel">
+            <div class="edgeHead">
+              <h2>监控数据 API</h2>
+              <button id="schema" class="link">下载 OpenAPI</button>
+            </div>
+            <p class="sub">
+              笔记本本机：127.0.0.1:8792，读取时加请求头 X-Libs-Monitor: local。组网端口 8791
+              采用独立上传和查看令牌。
+            </p>
+            <div id="endpoints" class="apiTable"></div>
+            <div class="actions spaced">
+              <button id="probeIpc">查询 IPC</button><button id="probeStatus">查询状态</button>
+            </div>
+            <pre id="apiOut" hidden></pre>
+          </article>
+        </section>
+        <section id="overview" hidden>
+          <div class="devices" id="devices"></div>
+          <div class="panes">
+            <section class="panel">
+              <div class="row">
+                <h2>最近归档光谱</h2>
+                <span id="specBadge" class="chip"></span
+                ><button class="end link" data-go="spectra">查看全部 →</button>
+              </div>
+              <p class="sub" id="specTime"></p>
+              <div id="specSmall" class="chart"></div>
+            </section>
+            <section class="panel">
+              <div class="row">
+                <h2>时段趋势</h2>
+                <select class="end" id="metric" aria-label="趋势指标">
+                  <option value="temperature">柜内温度</option>
+                  <option value="distance">测量距离</option>
+                  <option value="frequency">输出频率</option>
+                  <option value="counter">放电计数</option>
+                  <option value="confidence">测距置信度</option>
+                  <option value="cpu">IPC · CPU</option>
+                  <option value="memory">IPC · 内存</option>
+                </select>
+              </div>
+              <p class="sub" id="trendTime"></p>
+              <div id="trend" class="chart"></div>
+            </section>
+          </div>
+          <div class="panel statbar" id="stats"></div>
+          <div class="panel box" style="margin-top: 14px">
+            <div class="row">
+              <h2>异常摘要</h2>
+              <button data-go="alerts" class="link end">查看诊断依据 →</button>
+            </div>
+            <div id="issueSummary" class="muted"></div>
+          </div>
+        </section>
+        <section class="panel" id="spectra" hidden>
+          <div class="row">
+            <h2>原始光谱</h2>
+            <select id="specSel" aria-label="归档光谱帧"></select
+            ><select id="channel" aria-label="光谱仪通道"></select
+            ><button id="more" hidden>加载更早</button><button id="exportSpec" class="end">下载原始帧</button>
+          </div>
+          <p class="sub" id="specDetails"></p>
+          <div class="chart" id="chartBig"></div>
+          <p class="sub">横轴：波长 nm　纵轴：强度 counts　｜　光谱文件按采集时间归档，独立于半小时状态帧。</p>
+        </section>
+        <section id="alerts" hidden>
+          <div class="panes">
+            <article class="panel">
+              <h2>异常记录</h2>
+              <div id="issues"></div>
+            </article>
+            <article class="panel">
+              <div class="row">
+                <h2>值守巡检</h2>
+                <small class="end" id="model"></small>
+              </div>
+              <div class="item" id="auto"></div>
+              <div class="spacer"></div>
+              <button class="primary" data-go="chat">对本帧提问 →</button>
+            </article>
+          </div>
+        </section>
+        <section id="frames" class="panel" hidden>
+          <div class="row">
+            <h2>逐分钟快照</h2>
+            <select id="sampleSel" aria-label="采样时刻"></select
+            ><button id="download" class="end">导出 JSON</button><button id="packet">导出 LDX2</button>
+          </div>
+          <p class="sub" id="coverage"></p>
+          <div id="fields"></div>
+        </section>
+        <footer id="footer"></footer>
+      </div>
+    </main>
+    <div class="drawer" id="drawer" hidden>
+      <section>
+        <div class="row">
+          <h2 id="detailTitle"></h2>
+          <button class="end iconbtn" id="close" aria-label="关闭">关闭 ×</button>
+        </div>
+        <p class="sub" id="detailDate"></p>
+        <div id="detail"></div>
+      </section>
+    </div>
+    <script>
+      const $ = (id) => document.getElementById(id),
+        put = (id, v) => ($(id).textContent = v ?? "—"),
+        local = location.host === "127.0.0.1:8792";
+      let token = "",
+        data,
+        frame,
+        spec,
+        selectedSpec = "",
+        ids = [],
+        currentTab = "watch",
+        busy = false,
+        questions = [],
+        askBusy = false,
+        generation = 0,
+        lastRender = "",
+        focused = null;
+      const fmt = (t) =>
+          Number.isFinite(t) ? new Date(t * 1000).toLocaleString("zh-CN", { hour12: false }) : "—",
+        clock = (t) => new Date(t * 1000).toLocaleTimeString("zh-CN", { hour12: false }).slice(0, 5),
+        range = (t) => fmt(t).slice(0, -3) + " – " + clock(t + 1800),
+        when = (id) => fmt(Number(id.split("_")[0]) / 1000),
+        val = (n, k = 0) => (typeof n === "number" ? n.toFixed(k) : "—"),
+        yes = (x, a = "是", b = "否") => (x === true ? a : x === false ? b : "—");
+      const names = {
+        laser: "激光器",
+        motor: "变频器",
+        rangefinder: "激光测距仪",
+        spectrometer: "光谱仪",
+        spectrometer_channels: "光谱仪",
+        air_conditioner: "机柜空调",
+        indicator: "状态灯",
+        gate: "联锁与就绪",
+        measurement: "测量任务",
+        stream: "光谱队列",
+        settings: "软件设置",
+        prediction: "成分计算",
+        ports: "工控机串口",
+        health: "设备连接",
+        vfd: "变频器",
+        lamp: "状态灯",
+        spectrometers: "光谱仪",
+        ipc: "工控机",
+        status: "整机状态",
+        diagnostics: "硬件读数",
+        errors: "读取错误",
+      };
+      const icon = {
+        laser: "M3 11h8v2H3z M11 12h10 M15 6l-3 3 M17 3v3 M21 6l-3 3 M16 18v3 M21 18l-3-3 M12 15l3 3",
+        spectrometer: "M2 19H22M3 15h3l3-9 3 11 3-14 3 12h3",
+        motor: "M5 6h13v12H5z M2 9h3M2 15h3M18 10h4v4h-4M9 9v6 M14 9v6M4 21h15M8 3h6",
+        rangefinder: "M3 5v14 M21 5v14 M6 12h12 M9 9l-3 3 3 3 M15 9l3 3-3 3",
+        air_conditioner: "M4 14a8 8 0 1 0 16 0a8 8 0 1 0-16 0M12 14l4-4M7 14h1 M16 14h1 M12 9v1M10 2h4",
+        indicator: "M7 18V7a5 5 0 0 1 10 0v11M5 19h14 M8 22h8 M7 8h10 M7 13h10",
+      };
+      const label = {
+        work_state: "工作状态码",
+        fault_bits: "故障位",
+        fault_code: "故障码",
+        q_gate_open: "光闸开启",
+        interlock_1: "联锁 1 闭合",
+        interlock_2: "联锁 2 闭合",
+        emergency_stop: "急停触发",
+        overtemperature: "过温",
+        discharge_counter: "累计放电 / 次",
+        reference_hz: "给定频率 / Hz",
+        frequency_hz: "输出频率 / Hz",
+        input_word: "数字输入字",
+        stopped: "停机已确认",
+        jogging: "点动中",
+        stop_pending: "停机待确认",
+        jog_requested: "已请求点动",
+        jog_ms: "点动时长 / ms",
+        communication_control: "通讯控制",
+        direction: "方向",
+        opened: "已打开",
+        configured: "已配置",
+        control_enabled: "允许点动",
+        power_on: "电源开启",
+        heating: "加热中",
+        cooling: "制冷中",
+        humidity_percent: "湿度 / %RH",
+        temperature_c: "柜温 / °C",
+        mode_code: "运行模式码",
+        indoor_fan_on: "内风机运行",
+        outdoor_fan_on: "外风机运行",
+        alarms: "报警",
+        fault: "设备故障",
+        distance_mm: "距离 / mm",
+        confidence_percent: "置信度 / %",
+        sample_counter: "采样计数",
+        intent: "目标灯态",
+        applied: "灯态核验通过",
+        name: "名称",
+        serial: "序列号",
+        pixels: "像素数",
+        wavelength_min_nm: "标定下限 / nm",
+        wavelength_max_nm: "标定上限 / nm",
+        high_res_adc: "高分辨率采样",
+        endpoint: "连接端点",
+        model: "型号",
+        note: "说明",
+        error: "错误",
+        forward_limit: "正向限位",
+        reverse_limit: "反向限位",
+        jog_error: "点动异常",
+        last_error: "最近错误",
+      };
+      function el(p, tag, text = "", cls = "") {
+        let n = document.createElement(tag);
+        n.textContent = text;
+        n.className = cls;
+        p.append(n);
+        return n;
+      }
+      function opts(id, items, chosen) {
+        let n = $(id);
+        n.replaceChildren(...items.map(([t, v]) => new Option(t, v)));
+        if (chosen !== undefined) n.value = chosen;
+      }
+      async function request(path, body) {
+        let headers = local ? { "X-Libs-Monitor": "local" } : { Authorization: "Bearer " + token };
+        if (body) headers["Content-Type"] = "application/json";
+        const r = await fetch("/v1/" + path, {
+          headers,
+          cache: "no-store",
+          method: body ? "POST" : "GET",
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        if (!r.ok) {
+          const reason = await r.text();
+          throw Error(r.status === 401 ? "查看令牌无效" : reason.slice(0, 220) || `请求失败 ${r.status}`);
+        }
+        return r;
+      }
+      async function api(path, body) {
+        return (await request(path, body)).json();
+      }
+      function metric(p, k, v, u = "") {
+        let b = el(p, "div", "", "val");
+        el(b, "div", k, "vlabel");
+        let n = el(
+          b,
+          "strong",
+          v ?? "—",
+          v == null || v === "—" ? "dim" : /[\u4e00-\u9fa5]/.test(String(v)) ? "txt" : "",
+        );
+        if (u && v !== "—") el(n, "small", u);
+      }
+      function kv(p, key, v) {
+        let b = el(p, "div", "", "kv");
+        el(b, "span", label[key] || key);
+        el(
+          b,
+          "b",
+          typeof v === "boolean"
+            ? yes(v)
+            : Array.isArray(v)
+              ? v.join("、") || "无"
+              : typeof v === "object" && v
+                ? JSON.stringify(v)
+                : v == null || v === ""
+                  ? "—"
+                  : v,
+        );
+      }
+      function raw(p, k, v, expand = false) {
+        const d = el(p, "details");
+        el(d, "summary", k);
+        el(d, "pre", JSON.stringify(v ?? null, null, 2));
+        d.open = expand;
+      }
+      function detail(key, s, d, h) {
+        $("drawer").hidden = false;
+        focused = document.activeElement;
+        put("detailTitle", names[key] + " · 参数明细");
+        put("detailDate", "采样时间 " + fmt(s.at));
+        const p = $("detail");
+        p.replaceChildren();
+        for (const [k, v] of Object.entries(h)) if (v !== "" || k === "opened") kv(p, k, v);
+        for (const [i, obj] of (Array.isArray(d) ? d : [d]).entries()) {
+          if (Array.isArray(d)) el(p, "h3", "通道 " + (i + 1), "pillbox");
+          for (const [k, v] of Object.entries(obj)) if (!(k in h) || h[k] !== v) kv(p, k, v);
+        }
+        raw(p, "完整回读", d);
+        $("close").focus();
+      }
+      function cards(r, stale) {
+        const s = r?.latest || {},
+          d = s.diagnostics || {},
+          st = s.status || {},
+          l = d.laser || {},
+          m = d.motor || {},
+          a = d.air_conditioner || {},
+          rf = d.rangefinder || {},
+          ch = d.spectrometer_channels || [],
+          chip = ch[0] || {},
+          lamp = st.indicator || {},
+          health = st.health || {};
+        const colors = {
+          ready_green: "绿灯",
+          standby_yellow: "黄灯",
+          fault_red: "红灯",
+          offline_all_off: "全灭",
+        };
+        const groups = [
+          [
+            "laser",
+            l,
+            [
+              ["工作状态", ["待机", "放电中", "自适应", "工作中"][l.work_state] || "—"],
+              ["累计放电", l.discharge_counter?.toLocaleString("en-US") || "—", "次"],
+              [
+                "安全联锁",
+                l.interlock_1 === false || l.interlock_2 === false
+                  ? "断开"
+                  : l.interlock_1 && l.interlock_2
+                    ? "闭合"
+                    : "—",
+              ],
+            ],
+          ],
+          [
+            "spectrometer",
+            ch,
+            [
+              [
+                "可用通道",
+                Array.isArray(d.spectrometer_channels) ? ch.filter((v) => v.pixels).length : "—",
+                "路",
+              ],
+              ["像素", chip.pixels ?? "—", "px"],
+              ["序列号", chip.serial || "—"],
+            ],
+          ],
+          [
+            "motor",
+            m,
+            [
+              [
+                "运行状态",
+                m.jogging
+                  ? "点动中"
+                  : m.stopped
+                    ? "已停机"
+                    : m.stop_pending
+                      ? "待确认"
+                      : m.direction === "forward"
+                        ? "正向"
+                        : m.direction === "reverse"
+                          ? "反向"
+                          : "—",
+              ],
+              ["输出频率", val(m.frequency_hz, 2), "Hz"],
+              ["给定频率", val(m.reference_hz, 2), "Hz"],
+            ],
+          ],
+          [
+            "rangefinder",
+            rf,
+            [
+              ["测量距离", val(rf.distance_mm), "mm"],
+              ["置信度", val(rf.confidence_percent), "%"],
+              ["采样计数", val(rf.sample_counter)],
+            ],
+          ],
+          [
+            "air_conditioner",
+            a,
+            [
+              ["柜内温度", val(a.temperature_c, 1), "°C"],
+              [
+                "相对湿度",
+                a.humidity_percent === 0 ? "0 待核" : val(a.humidity_percent, 1),
+                a.humidity_percent === 0 ? "" : "%",
+              ],
+              ["运行模式", ["待机送风", "制冷", "加热", "除湿"][a.mode_code] || "—"],
+            ],
+          ],
+          [
+            "indicator",
+            lamp,
+            [
+              ["目标灯态", colors[lamp.intent] || "—"],
+              ["回读核验", yes(lamp.applied, "通过", "未通过")],
+              ["整机就绪", yes(st.gate?.allowed, "就绪", "未就绪")],
+            ],
+          ],
+        ];
+        $("devices").replaceChildren();
+        let opened = 0;
+        for (const [k, obj, vals] of groups) {
+          const h = health[k] || {},
+            problems = Object.values(r?.issues || {}).filter(
+              (i) =>
+                !i.recovered &&
+                i.last === s.at &&
+                (i.device === k ||
+                  { vfd: "motor", spectrometers: "spectrometer", lamp: "indicator" }[i.device] === k),
+            );
+          if (h.opened) opened++;
+          let badge = stale
+            ? ["历史快照", "neutral"]
+            : !h.configured
+              ? ["未知", "neutral"]
+              : !h.opened
+                ? ["未连接", "bad"]
+                : problems.some((i) => i.kind === "fault")
+                  ? ["故障", "bad"]
+                  : problems.length
+                    ? ["需核查", "warn"]
+                    : ["已连接", ""];
+          const card = el($("devices"), "button", "", "card"),
+            row = el(card, "div", "", "row"),
+            svg = el(row, "div", "", "ic");
+          svg.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${icon[k]}"/></svg>`;
+          el(row, "h3", names[k]);
+          el(row, "span", k === "spectrometer" ? "USB" : h.endpoint || "—", "port");
+          el(row, "span", badge[0], "end tag " + badge[1]);
+          let b = el(card, "div", "", "values");
+          for (let v of vals) metric(b, ...v);
+          card.onclick = () => detail(k, s, obj, h);
+        }
+        const p = $("stats");
+        p.replaceChildren();
+        el(p, "h2", "采集与存储");
+        for (const [k, v] of [
+          ["采集成功", s.measurement?.shots_captured],
+          ["采集失败", s.measurement?.shots_failed],
+          ["成功写盘", s.measurement?.disk_writes_ok],
+          ["写盘积压", s.measurement?.disk_backlog],
+          ["队列丢帧", s.stream?.dropped_frames],
+        ])
+          metric(p, k, v ?? "—");
+        return opened;
+      }
+      function chart(id, points, unit, hue, isTime = false) {
+        const p = $(id);
+        p.replaceChildren();
+        if (!points.length) {
+          el(p, "div", isTime ? "该时段暂无有效数据" : "等待归档光谱", "empty");
+          return;
+        }
+        const w = Math.max(260, p.clientWidth),
+          h = Math.max(140, p.clientHeight),
+          left = 53,
+          top = 10,
+          bottom = h - 26,
+          right = w - 15,
+          ys = points.map((v) => v[1]),
+          minX = points[0][0],
+          maxX = points.at(-1)[0];
+        let lo = Math.min(...ys),
+          hi = Math.max(...ys);
+        if (!isTime) lo = Math.min(0, lo);
+        if (lo === hi) {
+          lo -= 1;
+          hi += 1;
+        }
+        let pad = (hi - lo) * 0.07;
+        hi += pad;
+        if (isTime) lo -= pad;
+        const X = (v) => left + (right - left) * (maxX === minX ? 0.5 : (v - minX) / (maxX - minX)),
+          Y = (v) => bottom - ((bottom - top) * (v - lo)) / (hi - lo),
+          xLabel = (x) => (isTime ? clock(x) : Math.round(x)),
+          style = 'font-size="11" font-family="Segoe UI, sans-serif" fill="#6A8391"';
+        let html = `<defs><linearGradient id="${id}Fill" x1="0" x2="0" y1="0" y2="1"><stop stop-color="${hue}" stop-opacity=".18"/><stop offset="1" stop-color="${hue}" stop-opacity=".015"/></linearGradient></defs>`;
+        for (let i = 0; i < 5; i++) {
+          let y = top + (i * (bottom - top)) / 4,
+            v = hi - ((hi - lo) * i) / 4;
+          let label =
+            Math.abs(v) >= 10000
+              ? (v / 1000).toFixed(1) + "k"
+              : v.toFixed(hi - lo < 1 ? 2 : hi - lo < 8 ? 1 : 0);
+          html += `<path stroke="#E3EBF0" d="M${left} ${y}H${right}"/><text ${style} text-anchor="end" x="${left - 8}" y="${y + 4}">${label}</text>`;
+        }
+        const ticks = maxX === minX ? 0 : w < 400 ? 3 : 5;
+        for (let i = 0; i <= ticks; i++) {
+          let x = minX + ((maxX - minX) * i) / (ticks || 1);
+          html += `<text ${style} text-anchor="${!ticks || (i !== ticks && i !== 0) ? "middle" : i === 0 ? "start" : "end"}" x="${X(x)}" y="${bottom + 19}">${xLabel(x)}</text>`;
+        }
+        const groups = [[]];
+        for (let i = 0; i < points.length; i++) {
+          if (isTime && i > 0 && Math.floor(points[i][0] / 60) > Math.floor(points[i - 1][0] / 60) + 1)
+            groups.push([]);
+          groups.at(-1).push(points[i]);
+        }
+        for (const group of groups) {
+          let path = group.map(([x, y]) => X(x).toFixed(2) + "," + Y(y).toFixed(2)).join(" L");
+          html += `<path d="M${path} L${X(group.at(-1)[0])} ${bottom} L${X(group[0][0])} ${bottom}Z" fill="url(#${id}Fill)"/><path d="M${path}" fill="none" stroke="${hue}" stroke-width="${isTime ? 2 : 1.25}" stroke-linejoin="round"/>`;
+          if (isTime)
+            for (const [x, y] of group) html += `<circle cx="${X(x)}" cy="${Y(y)}" r="2.5" fill="${hue}"/>`;
+        }
+        p.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${isTime ? "参数趋势" : "强度光谱"}">${html}<line y1="${top}" y2="${bottom}" stroke="#7b9aa5" stroke-dasharray="4 3" visibility="hidden"/></svg>`;
+        const tip = el(p, "div", "", "tip"),
+          line = p.querySelector("line");
+        tip.hidden = true;
+        p.onpointermove = (e) => {
+          let xp = e.clientX - p.getBoundingClientRect().left;
+          let q = points.reduce((a, b) => (Math.abs(X(b[0]) - xp) < Math.abs(X(a[0]) - xp) ? b : a));
+          tip.textContent =
+            (isTime ? clock(q[0]) : q[0].toFixed(2) + " nm") + " · " + Number(q[1].toFixed(3)) + " " + unit;
+          tip.hidden = false;
+          tip.style.left = Math.max(0, Math.min(w - tip.offsetWidth, X(q[0]) + 7)) + "px";
+          tip.style.top = Math.max(0, Y(q[1]) - 35) + "px";
+          line.setAttribute("x1", X(q[0]));
+          line.setAttribute("x2", X(q[0]));
+          line.setAttribute("visibility", "visible");
+        };
+        p.onpointerleave = () => {
+          tip.hidden = true;
+          line.setAttribute("visibility", "hidden");
+        };
+      }
+      const metrics = {
+        cpu: ["ipc", "cpu_pct", "%"],
+        memory: ["ipc", "memory_pct", "%"],
+        temperature: ["air_conditioner", "temperature_c", "°C"],
+        distance: ["rangefinder", "distance_mm", "mm"],
+        frequency: ["motor", "frequency_hz", "Hz"],
+        counter: ["laser", "discharge_counter", "次"],
+        confidence: ["rangefinder", "confidence_percent", "%"],
+      };
+      function drawTrend() {
+        const [k, item, u] = metrics[$("metric").value];
+        let points = (frame?.samples || [])
+          .map((s) => [s.at, s.diagnostics?.[k]?.[item]])
+          .filter((q) => q.every(Number.isFinite));
+        put(
+          "trendTime",
+          points.length
+            ? `${clock(points[0][0])} – ${clock(points.at(-1)[0])}  ·  ${points.length} 个有效读数  ·  ${u}`
+            : "等待有效读数",
+        );
+        chart("trend", points, u, "#00897B", true);
+      }
+      function channels(v) {
+        return (v?.scan_groups || []).flatMap((g) => g.channels || []);
+      }
+      function drawSpectra() {
+        const overview = currentTab === "overview",
+          cc = channels(overview ? spec?.latest : spec?.detail),
+          ch = cc[overview ? 0 : Number($("channel").value || 0)],
+          pts =
+            ch?.wavelength_nm?.map((x, i) => [x, ch.counts[i]]).filter((q) => q.every(Number.isFinite)) || [];
+        if (overview) {
+          put(
+            "specTime",
+            ids.length
+              ? when(ids[0]) + "  ·  " + (ch?.serial || "—") + "  ·  波长 nm / 强度 counts"
+              : "暂无已归档数据",
+          );
+          chart("specSmall", pts, "counts", "#316ED9");
+        } else if (currentTab === "spectra") {
+          put(
+            "specDetails",
+            !ch
+              ? "暂无光谱"
+              : `采集时间 ${when(selectedSpec)}　·　${ch.serial}　·　${ch.pixels} 像素　·　${pts[0]?.[0].toFixed(2)}–${pts.at(-1)?.[0].toFixed(2)} nm`,
+          );
+          chart("chartBig", pts, "counts", "#316ED9");
+        }
+      }
+      async function selectSpec(id) {
+        selectedSpec = id;
+        if (!id) return;
+        let v = id === ids[0] ? spec.latest : await api("captures/" + id);
+        if (id !== selectedSpec) return;
+        spec.detail = v;
+        opts(
+          "channel",
+          channels(v).map((ch, i) => [`${i + 1} · ${ch.serial}`, i]),
+        );
+        drawSpectra();
+      }
+      async function spectra(more = false) {
+        let v = await api("captures" + (more ? "?before=" + ids.at(-1) : ""));
+        let old = ids[0];
+        if (more) ids = ids.concat(v.ids);
+        else if (v.ids[0] !== old) ids = v.ids;
+        put("specBadge", `${v.total} 帧`);
+        $("more").hidden = ids.length >= v.total;
+        $("exportSpec").disabled = !ids.length;
+        if (!ids.length) {
+          drawSpectra();
+          return;
+        }
+        if (!spec || old !== ids[0]) {
+          spec = { latest: await api("captures/" + ids[0]) };
+          if (!ids.includes(selectedSpec) || old === selectedSpec) selectedSpec = ids[0];
+        }
+        opts(
+          "specSel",
+          ids.map((id) => [when(id) + (id.endsWith("_0") ? " · 旧格式" : " · #" + id.split("_")[1]), id]),
+          selectedSpec,
+        );
+        if (!spec.detail) await selectSpec(selectedSpec);
+        drawSpectra();
+      }
+      function renderText(p, a) {
+        for (const item of a.paragraphs || []) {
+          el(p, "p", item.text);
+          const d = el(p, "details");
+          el(d, "summary", "查看依据 · " + item.cites.join(" · "));
+          for (let id of item.cites) el(d, "pre", a.sources?.[id] || id);
+        }
+      }
+      function showSample() {
+        let s = frame?.samples?.[Number($("sampleSel").value)];
+        let p = $("fields");
+        p.replaceChildren();
+        if (!s) return;
+        for (let [k, v] of Object.entries(s)) if (k !== "at") raw(p, names[k] || k, v, k === "diagnostics");
+      }
+      function render(d) {
+        const r = d.report,
+          old = d.link.state === "overdue",
+          historical = !!$("window").value,
+          preview = d.preview === true;
+        const opened = cards(r, old || historical),
+          all = Object.values(r?.issues || {}),
+          active = all.filter((i) => !i.recovered),
+          s = r?.latest,
+          has = !!r;
+        put("station", d.station);
+        put("net", old ? "回传超时" : has ? "已收到回传" : "等待回传");
+        $("net").className = old ? "off" : "";
+        const map = {
+          normal: ["未见异常", ""],
+          fault: ["故障", "bad"],
+          communication: ["通讯异常", "bad"],
+          blocked: ["测量条件未满足", "warn"],
+          warning: ["需核查", "warn"],
+          incomplete: ["采样不完整", "neutral"],
+          pending: ["待复核", "warn"],
+          recovered: ["异常已恢复", ""],
+        };
+        let [label, kind] = !has
+          ? ["等待首帧", "neutral"]
+          : old && !historical
+            ? ["回传超时", "bad"]
+            : preview && !active.length
+              ? ["接入预览", "neutral"]
+              : map[r.state] || ["未知", "neutral"];
+        put("verdict", label);
+        $("banner").className = kind;
+        put("flag", kind === "bad" || kind === "warn" ? "!" : kind === "neutral" ? "i" : "✓");
+        put(
+          "stateNote",
+          !has
+            ? "尚未收到有效状态帧"
+            : old && !historical
+              ? "以下为历史读数，当前状态未知"
+              : `设备已打开 ${opened}/6　·　${active.length} 项待核查　·　${preview ? "仅首条快照" : r.samples + "/30 个快照"}`,
+        );
+        put("deadline", historical ? "查看历史时段" : "下次应收 " + fmt(d.link.expected_by));
+        put("stamp", has ? "采样 " + fmt(s.at) + "　·　接收 " + fmt(d.received) : "每分钟记录，整点和半点回传");
+        put(
+          "footer",
+          `仪器编号 ${d.station}　/　${preview ? "接入预览，尚未归档" : has ? range(r.start) : "等待首个时段"}　/　每 30 分钟回传　·　显示时间为本机时区`,
+        );
+        const p = $("issues");
+        p.replaceChildren();
+        for (const i of all) {
+          const b = el(p, "div", "", "item");
+          el(
+            b,
+            "h3",
+            `${names[i.device] || i.device} · ${i.title} · ${i.recovered ? "已恢复" : i.last !== s.at ? "待复核" : i.confirmed ? "已确认出现" : "首次观察"}`,
+          );
+          el(b, "div", i.detail);
+          el(b, "div", "核对：" + i.check, "muted");
+          el(b, "small", `${fmt(i.first)} 至 ${fmt(i.last)} · ${i.hits} 次`);
+        }
+        if (!all.length)
+          put("issues", !has ? "等待首帧" : preview ? "预览快照未见异常，等待时段归档。" : r.summary);
+        put(
+          "issueSummary",
+          active.length
+            ? active.map((i) => (names[i.device] || i.device) + " · " + i.title).join("；")
+            : $("issues").textContent,
+        );
+        $("auto").replaceChildren();
+        put("model", "");
+        if (d.cloud) {
+          put("model", d.cloud.model);
+          renderText($("auto"), d.cloud);
+        } else {
+          put(
+            "auto",
+            d.pending?.error
+              ? "云端复核待重试：" + d.pending.error
+              : preview
+                ? "首帧预览，等待正式归档。"
+                : has
+                  ? r.summary
+                  : "等待回传。",
+          );
+          put("model", d.auto_review ? "待复核" : "本地规则");
+        }
+        $("q").disabled = $("submit").disabled = !has || preview || askBusy;
+        put(
+          "askState",
+          preview
+            ? "归档后可查询。"
+            : d.cloud_enabled
+              ? "会话绑定所选时段。不同帧的对话分别保存在本机。"
+              : "云端模型未接入，可查询本帧读数和规则结果。",
+        );
+        $("packet").disabled = $("download").disabled = !has || preview;
+        put(
+          "coverage",
+          has
+            ? `帧号 ${r.id}　·　${r.samples} 个采样时刻　·　${preview ? "接入预览" : r.missing_minutes + " 分钟未采样"}`
+            : "尚无归档",
+        );
+        const rows = frame?.samples || [];
+        opts(
+          "sampleSel",
+          rows.map((v, i) => [fmt(v.at), i]),
+          String(rows.length - 1),
+        );
+        showSample();
+        workstation();
+        drawTrend();
+        drawSpectra();
+      }
+      function failure(e) {
+        put("notice", e.message || "加载失败");
+      }
+      async function refresh(force = false) {
+        if (busy && !force) return;
+        busy = true;
+        const g = ++generation;
+        try {
+          let select = $("window").value;
+          let [d, h, ipc] = await Promise.all([
+            api("status" + (select ? "?start=" + select : "")),
+            api("history"),
+            api("ipc"),
+          ]);
+          host = ipc;
+          if (g !== generation) return;
+          const id = d.report?.start,
+            signature = [id, d.received, d.cloud?.at, d.link.state, select, d.pending?.next].join(":");
+          if (data?.report?.start !== id) {
+            questions = [];
+            $("dialog").replaceChildren();
+            $("drawer").hidden = true;
+          }
+          if (force || signature !== lastRender) {
+            const loaded = d.preview ? { samples: [d.report.latest] } : id ? await api("frames/" + id) : null;
+            if (g !== generation) return;
+            const first = !data;
+            data = d;
+            if (first) {
+              readChats();
+              if (local) await modelSettings();
+            }
+            frame = loaded;
+            opts("window", [["跟随最新回传", ""], ...h.windows.map((t) => [range(t), t])], select);
+            $("panel").hidden = false;
+            $("login").hidden = true;
+            $("leave").hidden = local;
+            render(d);
+            lastRender = signature;
+            if (first) {
+              const page = location.hash.slice(1);
+              if ([...document.querySelectorAll("nav [data-tab]")].some((b) => b.dataset.tab === page))
+                tab(page);
+            }
+          }
+          put("notice", "");
+          hostPanel();
+          await Promise.all([spectra(), loadCases()]);
+        } catch (e) {
+          if (g === generation) {
+            failure(e);
+            put("net", "接收服务连接异常");
+            $("net").className = "off";
+            if (!$("panel").hidden) {
+              put("verdict", "未刷新");
+              put("stateNote", "以下为上次成功读取的数据");
+              $("banner").className = "warn";
+              lastRender = "";
+            } else $("login").hidden = local;
+          }
+        } finally {
+          if (g === generation) busy = false;
+        }
+      }
+      function tab(key) {
+        currentTab = key;
+        history.replaceState(null, "", "#" + key);
+        for (const b of document.querySelectorAll("nav button[data-tab]")) {
+          b.classList.toggle("on", b.dataset.tab === key);
+          $(b.dataset.tab).hidden = b.dataset.tab !== key;
+          if (b.dataset.tab === key)
+            put(
+              "title",
+              [...b.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim())?.textContent.trim() ||
+                b.textContent,
+            );
+        }
+        if (key === "provider" && data) modelSettings().catch(failure);
+        drawTrend();
+        drawSpectra();
+        window.scrollTo(0, 0);
+      }
+      for (const b of document.querySelectorAll("[data-tab],[data-go]"))
+        b.onclick = () => tab(b.dataset.tab || b.dataset.go);
+      function closePanel() {
+        $("drawer").hidden = true;
+        focused?.focus();
+      }
+      $("close").onclick = closePanel;
+      $("drawer").onclick = (e) => {
+        if (e.target === $("drawer")) closePanel();
+      };
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closePanel();
+      });
+      $("metric").onchange = drawTrend;
+      $("sampleSel").onchange = showSample;
+      $("channel").onchange = drawSpectra;
+      $("specSel").onchange = () => selectSpec($("specSel").value).catch(failure);
+      $("more").onclick = () => spectra(true).catch(failure);
+      $("connect").onsubmit = (e) => {
+        e.preventDefault();
+        token = $("token").value.trim();
+        $("token").value = "";
+        refresh(true);
+      };
+      $("leave").onclick = () => location.reload();
+      $("refresh").onclick = $("window").onchange = () => refresh(true);
+      async function download(url, name) {
+        try {
+          let a = document.createElement("a");
+          a.href = URL.createObjectURL(await (await request(url)).blob());
+          a.download = name;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        } catch (e) {
+          failure(e);
+        }
+      }
+      $("download").onclick = () =>
+        download("frames/" + frame.start, frame.station + "-" + frame.start + ".json");
+      $("packet").onclick = () =>
+        download("packets/" + frame.start, frame.station + "-" + frame.start + ".ldx2");
+      $("exportSpec").onclick = () =>
+        download("captures/" + selectedSpec, "spectrum-" + selectedSpec + ".json");
+      function localAnswer(q) {
+        const s = data.report.latest,
+          d = s.diagnostics || {};
+        let reply = [];
+        if (/工控机|IPC|CPU|内存|磁盘/i.test(q)) {
+          const x = d.ipc;
+          if (x)
+            reply.push(
+              `本帧工控机 ${x.hostname ?? "—"}，CPU ${val(x.cpu_pct, 1)}%，内存 ${val(x.memory_pct)}%，系统盘剩余 ${bytesGB(x.disk_free_bytes)}`,
+            );
+          else reply.push("此历史帧未记录工控机资源；可在值守页查看当前 IPC 心跳。");
+        }
+        if (/温度|柜温/.test(q)) {
+          const a = frame.samples
+            .map((s) => s.diagnostics?.air_conditioner?.temperature_c)
+            .filter(Number.isFinite);
+          if (a.length)
+            reply.push(`本时段柜温 ${Math.min(...a)}–${Math.max(...a)} °C，有效样本 ${a.length} 条`);
+        }
+        if (/温度|柜温|湿度|空调/.test(q))
+          reply.push(
+            `柜温 ${val(d.air_conditioner?.temperature_c, 1)} °C，湿度 ${d.air_conditioner?.humidity_percent === 0 ? "原始读数 0，待核实" : val(d.air_conditioner?.humidity_percent, 1) + " %RH"}`,
+          );
+        if (/电机|变频器|COM11/i.test(q))
+          reply.push(
+            `变频器故障码 ${d.motor?.fault_code ?? "未知"}，输出 ${val(d.motor?.frequency_hz, 2)} Hz，停机确认：${yes(d.motor?.stopped)}`,
+          );
+        if (/距离|测距/.test(q))
+          reply.push(
+            `距离 ${val(d.rangefinder?.distance_mm)} mm，置信度 ${val(d.rangefinder?.confidence_percent)}%`,
+          );
+        if (/激光|放电|光闸/.test(q))
+          reply.push(
+            `故障位 ${d.laser?.fault_bits ?? "未知"}，光闸 ${yes(d.laser?.q_gate_open, "开", "关")}，累计放电 ${d.laser?.discharge_counter ?? "未知"} 次`,
+          );
+        if (/光谱|采集/.test(q))
+          reply.push(
+            `光谱仪 ${d.spectrometer_channels?.map((c) => c.serial).join("、") || "未识别"}，任务采集 ${s.measurement?.shots_captured ?? "未知"} 次，失败 ${s.measurement?.shots_failed ?? "未知"} 次`,
+          );
+        return `本地记录 · ${fmt(s.at)}：` + (reply.join("；") || data.report.summary);
+      }
+      $("ask").onsubmit = async (e) => {
+        e.preventDefault();
+        const q = $("q").value.trim(),
+          start = data.report?.start;
+        if (!q || !start || data.preview || askBusy) return;
+        $("window").value = String(start);
+        askBusy = $("submit").disabled = true;
+        $("q").value = "";
+        el($("dialog"), "div", q, "msg question");
+        const box = el($("dialog"), "div", "正在核对本帧…", "msg");
+        try {
+          if (!data.cloud_enabled) {
+            box.textContent = localAnswer(q);
+            questions.push(q);
+            remember(q, box.textContent);
+            return;
+          }
+          const a = await api("ask", { start, question: q, previous_questions: questions.slice(-4) });
+          if (data.report?.start !== start) return;
+          questions.push(q);
+          box.textContent = "";
+          if (a.fallback) {
+            el(box, "p", a.reason);
+            el(box, "p", localAnswer(q));
+          } else renderText(box, a);
+          remember(q, box.textContent, a);
+        } catch (err) {
+          box.textContent = err.message;
+        } finally {
+          askBusy = false;
+          $("submit").disabled = false;
+          $("dialog").scrollTop = $("dialog").scrollHeight;
+        }
+      };
+      let resize;
+      window.addEventListener("resize", () => {
+        clearTimeout(resize);
+        resize = setTimeout(() => {
+          drawTrend();
+          drawSpectra();
+        }, 150);
+      });
+      setInterval(() => {
+        put("clock", new Date().toLocaleTimeString("zh-CN", { hour12: false }));
+      }, 1000);
+      setInterval(() => {
+        if ((local || token) && !askBusy) refresh();
+      }, 30000);
+      let host = null,
+        caseList = [],
+        providerInfo = null,
+        activeChat = null,
+        threads = [],
+        recordFrame = null;
+      const states = {
+        open: "等待现场检查",
+        review: "已回传 · 待复核",
+        closed: "已关闭",
+        recovered: "已恢复 · 待确认",
+      };
+      const bytesGB = (n) => (n == null ? "—" : (n / 1073741824).toFixed(1) + " GiB");
+      function hostPanel() {
+        const p = $("hostbox"),
+          historic = !!$("window").value,
+          s = data?.report?.latest;
+        const x = (historic ? s?.diagnostics?.ipc : host?.ipc) || {},
+          stamp = historic ? s?.at : host?.at;
+        const fresh = !historic && host?.fresh;
+        p.replaceChildren();
+        let head = el(p, "div", "", "edgeHead");
+        el(head, "h2", "IPC · 工控机");
+        el(
+          head,
+          "span",
+          historic ? "时段快照" : fresh ? "在线" : stamp ? "心跳超时" : "等待心跳",
+          "tag " + (fresh ? "" : historic ? "neutral" : "warn"),
+        );
+        el(p, "div", x.hostname || "—", "asideTitle");
+        el(p, "p", (historic ? "归档采样 " : "上次心跳 ") + fmt(stamp), "sub");
+        kv(p, "业务服务", yes(x.businessd_reachable, "已响应", "未响应"));
+        kv(
+          p,
+          "连续运行",
+          x.uptime_s == null
+            ? "—"
+            : Math.floor(x.uptime_s / 3600) + " 时 " + Math.floor((x.uptime_s % 3600) / 60) + " 分",
+        );
+        for (const [k, v, u] of [
+          ["CPU", x.cpu_pct, ""],
+          ["内存", x.memory_pct, bytesGB(x.ram_total_bytes)],
+          [
+            "系统盘",
+            x.disk_total_bytes > 0 ? (1 - x.disk_free_bytes / x.disk_total_bytes) * 100 : null,
+            "剩余 " + bytesGB(x.disk_free_bytes),
+          ],
+        ]) {
+          let row = el(p, "div", "", "metricline");
+          el(row, "span", k);
+          el(row, "b", v == null ? "—" : val(v, 1) + "%");
+          const bar = el(el(p, "div", "", "ipcmeter"), "div");
+          bar.style.width = Math.min(100, Math.max(0, v || 0)) + "%";
+          if (v >= 90) bar.style.background = "#d47724";
+          if (k === "系统盘" && x.disk_total_bytes) el(p, "p", u + " / " + bytesGB(x.disk_total_bytes), "sub");
+        }
+        const ps = x.ports || s?.ports || [];
+        const details = el(p, "details");
+        el(details, "summary", "已枚举串口 · " + ps.length);
+        el(details, "p", ps.join(" · ") || "无可用信息", "sub");
+        if (stamp && !historic) el(p, "p", "每分钟心跳 · 整机参数每半小时归档", "tagline");
+      }
+      function feedEntry(stamp, by, text, badge) {
+        const block = el($("timeline"), "div", "", "feeditem");
+        el(block, "span", badge, "avatar " + (badge === "S0" ? "green" : ""));
+        let box = el(block, "div"),
+          title = el(box, "div", "", "row");
+        el(title, "b", by);
+        el(title, "small", fmt(stamp), "end");
+        el(box, "p", text);
+        return box;
+      }
+      function workstation() {
+        if (!data) return;
+        const r = data.report,
+          s = r?.latest,
+          issues = Object.values(r?.issues || {}),
+          current = issues.filter((i) => !i.recovered),
+          continuing = current.filter((i) => i.confirmed),
+          d = s?.diagnostics || {},
+          st = s?.status || {},
+          n = Object.keys(st.health || {}).filter((k) => st.health[k]?.opened).length,
+          stale = data.link.state === "overdue" && !$("window").value;
+        const ready = !!r && !data.preview;
+        put(
+          "s0",
+          !r
+            ? "等待采样"
+            : stale
+              ? "状态未知"
+              : current.length
+                ? current.length + " 项待查"
+                : n === 6
+                  ? "未见异常"
+                  : "数据不足",
+        );
+        put("s0note", `接口打开 ${n}/6 · ${issues.length} 条记录`);
+        put("s1", r && !data.preview ? `${r.samples} / 30` : "等待归档");
+        put(
+          "s1note",
+          continuing.length
+            ? continuing.length + " 项持续异常"
+            : r?.missing_minutes
+              ? "缺 " + r.missing_minutes + " 个分钟样本"
+              : "分钟样本齐全",
+        );
+        put(
+          "s2",
+          data.cloud ? "已分析" : data.pending ? "等待复核" : data.cloud_enabled ? "模型已启用" : "待接入模型",
+        );
+        put(
+          "s2note",
+          data.cloud?.model ||
+            (data.auto_review ? "自动巡检与交互" : data.cloud_enabled ? "仅交互分析" : "本地规则值守"),
+        );
+        $("timeline").replaceChildren();
+        if (r) {
+          feedEntry(s.at, "规则值守", data.preview ? "已收到接入预览，等待半小时归档。" : r.summary, "S0");
+          feedEntry(
+            d.ipc ? s.at : data.received,
+            "时序复核",
+            `检测头输出 ${val(d.motor?.frequency_hz, 2)} Hz，测距 ${val(d.rangefinder?.distance_mm)} mm，柜温 ${val(d.air_conditioner?.temperature_c, 1)} °C。${issues.filter((i) => i.recovered).length} 项异常已恢复。`,
+            "S1",
+          );
+          if (data.cloud) {
+            let b = feedEntry(data.cloud.at, "S2 · 自动调查", "", "S2");
+            renderText(b, data.cloud);
+          }
+        } else feedEntry(data.at, "值守", "正在等待仪器首次回传。", "S0");
+        const a = $("watchIssues");
+        a.replaceChildren();
+        for (const i of issues.slice(0, 4)) {
+          const b = el(a, "button", `${names[i.device] || i.device} · ${i.title} →`, "link");
+          b.onclick = () => tab("alerts");
+        }
+        const dev = $("watchDevices");
+        dev.replaceChildren();
+        for (const b of $("devices").children) {
+          let row = el(dev, "button", "", "watchRow");
+          row.onclick = () => b.click();
+          el(row, "b", b.querySelector("h3").textContent);
+          el(row, "span", b.querySelector(".port").textContent, "port");
+          el(
+            row,
+            "span",
+            [...b.querySelectorAll(".val")]
+              .slice(0, 2)
+              .map((n) => n.firstElementChild.textContent + " " + n.lastElementChild.textContent)
+              .join("  ·  "),
+            "readLine",
+          );
+          let tag = b.querySelector(".tag");
+          el(row, "span", tag.textContent, tag.className);
+        }
+        put("cloudCard", data.cloud_enabled ? providerInfo?.model || "S2 服务已启用" : "尚未配置模型 API");
+        put("sideCloud", data.cloud_enabled ? "S2 · 已启用" : "S2 · 待配置");
+        put(
+          "cloudHint",
+          data.cloud_enabled
+            ? "可追问当前帧，查看引用和现场检查。"
+            : "先在 API 与模型中测试连接，保存后可开启逐帧巡检。",
+        );
+        put("chatReview", data.cloud?.paragraphs?.map((p) => p.text).join("\n") || r?.summary || "等待样本");
+        put(
+          "context",
+          ready ? "证据窗口：" + range(r.start) + "  ·  " + r.samples + " 个样本" : "等待正式归档",
+        );
+        $("reviewFrame").disabled = !ready || !data.cloud_enabled;
+        $("reviewFrame").title = data.cloud_enabled ? "运行所选时段的模型分析" : "请在 API 与模型中配置模型";
+        for (const id of ["openCase", "investigate", "chatTicket"]) $(id).disabled = !ready || !local;
+        $("quickQ").disabled = !ready;
+        const src = $("sources");
+        src.replaceChildren();
+        if (r) {
+          for (const [k, v] of Object.entries({
+            ...d,
+            indicator: st.indicator,
+            gate: st.gate,
+            measurement: s.measurement,
+            stream: s.stream,
+          }))
+            raw(src, names[k] || k, v);
+        }
+        if (recordFrame !== r?.start) {
+          recordFrame = r?.start;
+          activeChat = null;
+          loadConversation(null);
+          put("reviewStatus", "");
+        }
+        hostPanel();
+        caseSide();
+      }
+      function caseSide() {
+        const open = caseList.filter((c) => c.state !== "closed");
+        put("caseNum", open.length || "");
+        const t = $("tasks");
+        t.replaceChildren();
+        kv(t, "待跟进工单", open.length);
+        kv(t, "等待现场检查", open.filter((c) => c.state === "open").length);
+        kv(t, "自动巡检", data?.auto_review ? "已开启" : "未开启");
+        const recent = $("recentCases");
+        recent.replaceChildren();
+        if (!open.length) el(recent, "div", "暂无待办工单", "sessionempty");
+        for (const c of open.slice(0, 3)) {
+          let b = el(recent, "button", c.title, "sidepick");
+          el(b, "small", c.id + " · " + states[c.state]);
+          b.onclick = () => {
+            tab("cases");
+            $(c.id)?.scrollIntoView({ block: "center" });
+          };
+        }
+      }
+      async function loadCases(force = false) {
+        let list = await api("cases");
+        if (
+          force ||
+          JSON.stringify(list.items) !== JSON.stringify(caseList) ||
+          !$("listCases").children.length
+        ) {
+          caseList = list.items;
+          caseSide();
+          const p = $("listCases");
+          p.replaceChildren();
+          if (!caseList.length) el(p, "p", "暂无调查工单，可从值守记录或对话建立。", "panel spaced");
+          for (const c of caseList) {
+            let b = el(p, "article", "", "panel caseCard");
+            b.id = c.id;
+            let title = el(b, "div", "", "row");
+            el(title, "span", c.id, "chip");
+            el(title, "h3", c.title);
+            el(title, "span", states[c.state], "tag end " + (c.state === "open" ? "warn" : ""));
+            el(
+              b,
+              "p",
+              "原始证据 " + range(c.start) + " · " + (c.source === "manual" ? "人工建立" : c.source),
+              "sub",
+            );
+            raw(b, "查看异常证据", c.evidence);
+            if (c.latest_evidence) raw(b, "最新观测", c.latest_evidence);
+            for (const u of c.updates)
+              el(
+                b,
+                "p",
+                `${fmt(u.at)} · ${u.action === "close" ? "关闭说明" : "检查回传"}：${u.note}`,
+                "caseNotes",
+              );
+            let go = el(b, "button", "按原帧追问", "link");
+            go.onclick = async () => {
+              await focusFrame(c.start);
+              tab("chat");
+              $("q").value = "结合工单 " + c.id + " 的检查结果，重新判断：" + c.title;
+              $("q").focus();
+            };
+            if (local && c.state !== "closed") {
+              let note = el(b, "textarea");
+              note.placeholder = "填写检查结果、补充证据或关闭说明";
+              note.maxLength = 900;
+              let buttons = el(b, "div", "", "actions");
+              for (let [action, text] of [
+                ["note", "回传检查结果"],
+                ["close", "确认关闭"],
+              ]) {
+                let save = el(buttons, "button", text);
+                save.onclick = async () => {
+                  if (!note.value.trim()) {
+                    note.focus();
+                    return;
+                  }
+                  try {
+                    await api("cases", { action, id: c.id, note: note.value.trim() });
+                    await loadCases(true);
+                  } catch (e) {
+                    failure(e);
+                  }
+                };
+              }
+            }
+          }
+        }
+      }
+      async function newCase() {
+        if (!data?.report || data.preview) return;
+        let note = prompt(
+          "本次要调查什么？将绑定所选时段的证据。",
+          questions.at(-1) || Object.values(data.report.issues)[0]?.title || "",
+        );
+        if (!note?.trim()) return;
+        await api("cases", { action: "open", start: data.report.start, note: note.trim() });
+        await loadCases(true);
+        tab("cases");
+      }
+      async function focusFrame(t) {
+        if (![...$("window").options].some((o) => o.value === String(t)))
+          $("window").add(new Option(range(t), t));
+        $("window").value = String(t);
+        await refresh(true);
+      }
+      function readChats() {
+        try {
+          threads = JSON.parse(localStorage.getItem("dx-chat:" + data.station) || "[]");
+        } catch {
+          threads = [];
+        }
+        drawChats();
+      }
+      function drawChats() {
+        for (let name of ["threads", "recentTalk"]) {
+          const p = $(name);
+          p.replaceChildren();
+          if (!threads.length) el(p, "div", "暂无会话", "sessionempty");
+          for (const c of threads.slice(0, name === "threads" ? 30 : 4)) {
+            const b = el(p, "button", c.title, "sidepick");
+            el(b, "small", fmt(c.time));
+            b.onclick = async () => {
+              await focusFrame(c.start);
+              if (data.report?.start === c.start) {
+                tab("chat");
+                loadConversation(c);
+              }
+            };
+          }
+        }
+      }
+      function loadConversation(c) {
+        activeChat = c;
+        questions = [];
+        $("dialog").replaceChildren();
+        if (!c) {
+          el($("dialog"), "p", "可询问所选时段的异常、参数变化或下一步检查。", "msg");
+          return;
+        }
+        for (const m of c.messages) {
+          el($("dialog"), "div", m.q, "msg question");
+          const b = el($("dialog"), "div", "", "msg");
+          if (m.a?.paragraphs) renderText(b, m.a);
+          else b.textContent = m.text;
+          questions.push(m.q);
+        }
+      }
+      function remember(q, text, answer) {
+        if (!activeChat) activeChat = { title: q.slice(0, 32), start: data.report.start, messages: [] };
+        activeChat.time = Math.floor(Date.now() / 1000);
+        activeChat.messages.push({ q, text, a: answer?.paragraphs ? answer : null });
+        activeChat.messages = activeChat.messages.slice(-12);
+        threads = [activeChat, ...threads.filter((t) => t !== activeChat)].slice(0, 30);
+        try {
+          localStorage.setItem("dx-chat:" + data.station, JSON.stringify(threads));
+        } catch {
+          failure(Error("本机浏览器存储已满，本轮对话仅保留在窗口中"));
+        }
+        drawChats();
+      }
+      async function modelSettings() {
+        if (!local) {
+          $("settingsForm").hidden = true;
+          put("modelResult", "请在笔记本本机配置模型。");
+          return;
+        }
+        let c = (providerInfo = await api("model-provider"));
+        $("vendor").value = c.endpoint.startsWith("https://api.deepseek.com/") ? "deepseek" : "other";
+        $("endpoint").value = c.endpoint;
+        $("modelName").value = c.model;
+        $("secret").value = "";
+        $("secret").placeholder = c.key_configured ? "当前地址已保存，留空沿用" : "请输入模型密钥";
+        $("consent").checked = c.allow_data_send;
+        $("autoReview").checked = c.auto;
+        put(
+          "keyState",
+          c.enabled && c.key_configured ? "已启用" : c.key_configured ? "已保存 · 已停用" : "待配置",
+        );
+      }
+      async function applyProvider(action) {
+        let box = $("modelResult");
+        box.textContent = action === "test" ? "正在测试模型返回格式…" : "正在保存…";
+        let b = {
+          action,
+          endpoint: $("endpoint").value.trim(),
+          model: $("modelName").value.trim(),
+          api_key: $("secret").value.trim(),
+          allow_data_send: $("consent").checked,
+          auto: $("autoReview").checked,
+        };
+        const inputs = [...$("settingsForm").elements];
+        inputs.forEach((n) => (n.disabled = true));
+        try {
+          await api("model-provider", b);
+          if (action === "test") {
+            box.textContent = "测试通过，模型已返回有效引用。请保存配置。";
+            return;
+          }
+          await modelSettings();
+          await refresh(true);
+          box.textContent =
+            action === "disable" ? "模型已停用。" : "已保存并启用。可回到值守，点击“分析本帧”。";
+        } catch (e) {
+          box.textContent = e.message;
+        } finally {
+          inputs.forEach((n) => (n.disabled = false));
+        }
+      }
+      $("vendor").onchange = () => {
+        const ds = $("vendor").value === "deepseek";
+        $("endpoint").value = ds ? "https://api.deepseek.com/chat/completions" : "";
+        $("modelName").value = ds ? "deepseek-v4-flash" : "";
+        $("secret").value = "";
+        $("consent").checked = false;
+      };
+      $("endpoint").oninput = () => {
+        $("consent").checked = false;
+        $("secret").value = "";
+        $("secret").placeholder = "地址改变后请重新填写对应的密钥";
+      };
+      $("settingsForm").onsubmit = (e) => {
+        e.preventDefault();
+        applyProvider("save");
+      };
+      $("testModel").onclick = () => applyProvider("test");
+      $("disableModel").onclick = () => applyProvider("disable");
+      $("reviewFrame").onclick = async () => {
+        let t = data?.report?.start;
+        if (!t) return;
+        let b = $("reviewFrame");
+        b.disabled = true;
+        put("reviewStatus", "S2 正在读取该帧、前序变化与工单证据…");
+        try {
+          await api("analysis", { start: t });
+          await refresh(true);
+          if (data.report?.start === t) put("reviewStatus", "本帧复核完成，点击引用查看依据。");
+        } catch (e) {
+          put("reviewStatus", e.message);
+        } finally {
+          b.disabled = !data.cloud_enabled;
+        }
+      };
+      for (const [method, url, desc] of [
+        ["GET", "/v1/ipc", "工控机心跳、资源、业务进程和串口"],
+        ["GET", "/v1/status", "最新整机状态、异常和模型意见"],
+        ["GET", "/v1/history", "可回放时段"],
+        ["GET", "/v1/frames/{start}", "逐分钟读数，JSON"],
+        ["GET", "/v1/packets/{start}", "LDX2 帧下载"],
+        ["GET", "/v1/captures", "光谱文件列表"],
+        ["GET", "/v1/captures/{id}", "光谱像素与强度"],
+        ["GET / POST", "/v1/cases", "工单、现场检查与关闭"],
+        ["POST", "/v1/analysis", "指定时段的模型复核"],
+        ["POST", "/v1/ask", "基于证据的交互问答"],
+        ["GET / POST", "/v1/model-provider", "模型配置与连接测试，仅本机"],
+      ]) {
+        let t = el($("endpoints"), "div");
+        el(t, "code", method + "  " + url);
+        el(t, "small", desc);
+      }
+      $("schema").disabled = !local;
+      $("schema").onclick = () => download("openapi.json", "LIBS-DX-API.json");
+      for (const [id, path] of [
+        ["probeIpc", "ipc"],
+        ["probeStatus", "status"],
+      ])
+        $(id).onclick = async () => {
+          $("apiOut").hidden = false;
+          put("apiOut", JSON.stringify(await api(path), null, 2));
+        };
+      $("quick").onsubmit = (e) => {
+        e.preventDefault();
+        if (!data?.report || data.preview) return;
+        tab("chat");
+        $("q").value = $("quickQ").value;
+        $("quickQ").value = "";
+        $("ask").requestSubmit();
+      };
+      for (const id of ["chatTicket", "investigate", "openCase"])
+        $(id).onclick = () => newCase().catch(failure);
+      for (const [name, q] of [
+        ["工控机", "工控机 CPU、内存和系统盘情况如何？"],
+        ["异常判断", "这个时段整机有没有故障？"],
+        ["电机", "大电机的故障码和停机状态是什么？"],
+        ["温度变化", "柜温在这半小时内有什么变化？"],
+      ]) {
+        el($("suggest"), "button", name).onclick = () => {
+          $("q").value = q;
+          $("ask").requestSubmit();
+        };
+      }
+      $("newChat").onclick = () => {
+        loadConversation(null);
+        $("q").focus();
+      };
+      $("newTalk").onclick = () => {
+        tab("chat");
+        $("newChat").click();
+      };
+
+      if (local) refresh(true);
+      else $("login").hidden = false;
+    </script>
+  </body>
+</html>

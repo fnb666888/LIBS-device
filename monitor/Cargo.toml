@@ -1,0 +1,31 @@
+[package]
+name = "libs-dx"
+version = "0.1.0"
+edition = "2024"
+license-file = "../LICENSE"
+description = "LIBS-DX: read-only instrument telemetry relay and monitoring dashboard"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+jiff = { version = "0.2", features = ["serde"] }
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
+axum = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[lints.rust]
+# `--cfg libs_dx_wincheck` type-checks the Win32 device code on non-Windows hosts (cargo check only).
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(libs_dx_wincheck)"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_Storage_FileSystem", "Win32_Security_Cryptography"] }

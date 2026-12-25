@@ -1,0 +1,31 @@
+# No device I/O in this executable. Actual endpoints come from businessd.
+[server]
+data_dir = "data"
+[access]
+[devices.laser]
+enabled = false
+port = ""
+interval_s = 15
+[devices.rangefinder]
+enabled = false
+port = ""
+interval_s = 30
+window_mm = []
+[devices.lamp]
+enabled = false
+port = ""
+interval_s = 60
+[devices.spectrometers]
+enabled = false
+interval_s = 300
+expected = []
+[devices.vfd]
+enabled = false
+port = ""
+interval_s = 15
+[resident]
+open_after = 2
+clear_after = 3
+[s2]
+enabled = false
+allow_data_send = false

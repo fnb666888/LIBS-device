@@ -1,0 +1,900 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "LIBS-DX · 值守、交互与数据 API",
+    "version": "1.0.0",
+    "description": "8791 为 Tailscale 接收及令牌访问端；8792 为仅笔记本回环地址的本地工作台。配置、工单修改和接口下载仅本地。"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8792",
+      "description": "本机查看与管理，需 X-Libs-Monitor: local"
+    },
+    {
+      "url": "http://{receiver}:8791",
+      "description": "组网端，按角色使用独立令牌",
+      "variables": {
+        "receiver": {
+          "default": "127.0.0.1"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/v1/frames": {
+      "post": {
+        "summary": "上传一个已结束的半小时窗口",
+        "operationId": "postTelemetryFrame",
+        "security": [
+          {
+            "uploadBearer": []
+          }
+        ],
+        "description": "每次只发一帧。HTTP 正文最多 2097152 字节，超时 12 秒。只在 accepted=true 且 id 匹配时清理本地待传文件。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/vnd.libs-dx.v2": {
+              "schema": {
+                "type": "string",
+                "format": "binary",
+                "description": "LDX2 原始字节，含大端 CRC32。"
+              }
+            },
+            "application/vnd.libs-dx.v2+hex": {
+              "schema": {
+                "type": "string",
+                "pattern": "^([0-9A-Fa-f]{2})+$",
+                "maxLength": 2097152,
+                "description": "不带分隔符的 ASCII 十六进制，非 JSON 字符串。"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Frame"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已归档，或同站、同窗、同内容的重复确认。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ack"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "帧校验、站号、时段或快照不合法"
+          },
+          "401": {
+            "description": "上传令牌无效"
+          },
+          "409": {
+            "description": "同一时段内容冲突"
+          },
+          "413": {
+            "description": "正文超过 2 MiB"
+          },
+          "415": {
+            "description": "不支持的正文媒体类型"
+          },
+          "500": {
+            "description": "无法保存数据或复核任务"
+          }
+        },
+        "servers": [
+          {
+            "url": "http://{receiver}:8791",
+            "description": "组网端，按角色使用独立令牌",
+            "variables": {
+              "receiver": {
+                "default": "127.0.0.1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "/v1/frames/{start}": {
+      "get": {
+        "summary": "取回已展开的逻辑帧",
+        "operationId": "readTelemetryFrame",
+        "security": [
+          {
+            "viewBearer": []
+          },
+          {
+            "localOnly": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "start",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "example": 1798171200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "原时段的逻辑数据，非 HTTP 原始报文。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Frame"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "查看令牌无效"
+          },
+          "404": {
+            "description": "该窗口没有存档"
+          }
+        }
+      }
+    },
+    "/v1/preview": {
+      "post": {
+        "summary": "接入预览，不占用半小时归档键",
+        "security": [
+          {
+            "uploadBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/vnd.libs-dx.v2": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "预览接收成功"
+          },
+          "401": {
+            "description": "未经授权"
+          }
+        },
+        "servers": [
+          {
+            "url": "http://{receiver}:8791",
+            "description": "组网端，按角色使用独立令牌",
+            "variables": {
+              "receiver": {
+                "default": "127.0.0.1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "/v1/packets/{start}": {
+      "get": {
+        "summary": "下载重编码的 LDX2",
+        "security": [
+          {
+            "viewBearer": []
+          },
+          {
+            "localOnly": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "start",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "example": 1798171200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "LDX2 数据"
+          },
+          "401": {
+            "description": "未经授权"
+          }
+        }
+      }
+    },
+    "/v1/captures": {
+      "get": {
+        "summary": "光谱归档列表，每次至多 200 个",
+        "security": [
+          {
+            "viewBearer": []
+          },
+          {
+            "localOnly": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "total 与 ids"
+          },
+          "401": {
+            "description": "未经授权"
+          }
+        }
+      }
+    },
+    "/v1/captures/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{12}_(0|[1-9][0-9]*)$"
+          }
+        }
+      ],
+      "get": {
+        "summary": "原始光谱文件",
+        "security": [
+          {
+            "viewBearer": []
+          },
+          {
+            "localOnly": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "原始 JSON"
+          },
+          "401": {
+            "description": "未经授权"
+          }
+        }
+      },
+      "post": {
+        "summary": "归档单个采集文件",
+        "security": [
+          {
+            "uploadBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Libs-Station",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scan_groups"
+                ],
+                "properties": {
+                  "scan_groups": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "accepted、id 与原始字节的 sha256"
+          },
+          "401": {
+            "description": "未经授权"
+          }
+        },
+        "servers": [
+          {
+            "url": "http://{receiver}:8791",
+            "description": "组网端，按角色使用独立令牌",
+            "variables": {
+              "receiver": {
+                "default": "127.0.0.1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "/v1/status": {
+      "get": {
+        "summary": "读取回传、诊断与模型结果",
+        "security": [
+          {
+            "viewBearer": []
+          },
+          {
+            "localOnly": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，JSON 响应"
+          },
+          "400": {
+            "description": "参数无效"
+          },
+          "401": {
+            "description": "未获授权"
+          }
+        },
+        "parameters": [
+          {
+            "name": "start",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/history": {
+      "get": {
+        "summary": "查询归档时段",
+        "security": [
+          {
+            "viewBearer": []
+          },
+          {
+            "localOnly": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，JSON 响应"
+          },
+          "400": {
+            "description": "参数无效"
+          },
+          "401": {
+            "description": "未获授权"
+          }
+        }
+      }
+    },
+    "/v1/ipc": {
+      "get": {
+        "summary": "查询最新 IPC 心跳",
+        "security": [
+          {
+            "viewBearer": []
+          },
+          {
+            "localOnly": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，JSON 响应"
+          },
+          "400": {
+            "description": "参数无效"
+          },
+          "401": {
+            "description": "未获授权"
+          }
+        }
+      },
+      "post": {
+        "summary": "上报 IPC 心跳",
+        "security": [
+          {
+            "uploadBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，JSON 响应"
+          },
+          "400": {
+            "description": "参数无效"
+          },
+          "401": {
+            "description": "未获授权"
+          }
+        },
+        "servers": [
+          {
+            "url": "http://{receiver}:8791",
+            "description": "组网端，按角色使用独立令牌",
+            "variables": {
+              "receiver": {
+                "default": "127.0.0.1"
+              }
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "station": {
+                    "type": "string"
+                  },
+                  "at": {
+                    "type": "integer"
+                  },
+                  "ipc": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ask": {
+      "post": {
+        "summary": "选定时段追问",
+        "security": [
+          {
+            "viewBearer": []
+          },
+          {
+            "localOnly": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，JSON 响应"
+          },
+          "400": {
+            "description": "参数无效"
+          },
+          "401": {
+            "description": "未获授权"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "question": {
+                    "type": "string"
+                  },
+                  "start": {
+                    "type": "integer"
+                  },
+                  "previous_questions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 4
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/analysis": {
+      "post": {
+        "summary": "复核指定窗口",
+        "security": [
+          {
+            "viewBearer": []
+          },
+          {
+            "localOnly": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，JSON 响应"
+          },
+          "400": {
+            "description": "参数无效"
+          },
+          "401": {
+            "description": "未获授权"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "start": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/cases": {
+      "get": {
+        "summary": "读取调查工单",
+        "security": [
+          {
+            "viewBearer": []
+          },
+          {
+            "localOnly": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，JSON 响应"
+          },
+          "400": {
+            "description": "参数无效"
+          },
+          "401": {
+            "description": "未获授权"
+          }
+        }
+      },
+      "post": {
+        "summary": "建立、记录检查或关闭工单",
+        "security": [
+          {
+            "localOnly": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，JSON 响应"
+          },
+          "400": {
+            "description": "参数无效"
+          },
+          "401": {
+            "description": "未获授权"
+          }
+        },
+        "servers": [
+          {
+            "url": "http://127.0.0.1:8792",
+            "description": "本机查看与管理，需 X-Libs-Monitor: local"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "note",
+                      "close"
+                    ]
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "start": {
+                    "type": "integer"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/model-provider": {
+      "get": {
+        "summary": "查看脱敏模型配置",
+        "security": [
+          {
+            "localOnly": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，JSON 响应"
+          },
+          "400": {
+            "description": "参数无效"
+          },
+          "401": {
+            "description": "未获授权"
+          }
+        },
+        "servers": [
+          {
+            "url": "http://127.0.0.1:8792",
+            "description": "本机查看与管理，需 X-Libs-Monitor: local"
+          }
+        ]
+      },
+      "post": {
+        "summary": "测试、保存或停用模型",
+        "security": [
+          {
+            "localOnly": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，JSON 响应"
+          },
+          "400": {
+            "description": "参数无效"
+          },
+          "401": {
+            "description": "未获授权"
+          }
+        },
+        "servers": [
+          {
+            "url": "http://127.0.0.1:8792",
+            "description": "本机查看与管理，需 X-Libs-Monitor: local"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "test",
+                      "save",
+                      "disable"
+                    ]
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "endpoint": {
+                    "type": "string"
+                  },
+                  "api_key": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "format": "password"
+                  },
+                  "auto": {
+                    "type": "boolean"
+                  },
+                  "allow_data_send": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "summary": "下载接口定义",
+        "security": [
+          {
+            "localOnly": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，JSON 响应"
+          },
+          "400": {
+            "description": "参数无效"
+          },
+          "401": {
+            "description": "未获授权"
+          }
+        },
+        "servers": [
+          {
+            "url": "http://127.0.0.1:8792",
+            "description": "本机查看与管理，需 X-Libs-Monitor: local"
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "uploadBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "仅上传"
+      },
+      "viewBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "仅查看与问答"
+      },
+      "localOnly": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Libs-Monitor",
+        "description": "仅 127.0.0.1:8792 使用，固定值 local"
+      }
+    },
+    "schemas": {
+      "Sample": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "at",
+          "ports",
+          "status",
+          "diagnostics",
+          "measurement",
+          "stream",
+          "settings"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix 秒。位于当前窗口，按分钟严格递增。"
+          },
+          "ports": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true
+          },
+          "diagnostics": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true
+          },
+          "measurement": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true
+          },
+          "stream": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true
+          },
+          "settings": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "status 为 null 时至少一项。"
+          }
+        }
+      },
+      "Frame": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema",
+          "station",
+          "start",
+          "samples"
+        ],
+        "properties": {
+          "schema": {
+            "type": "string",
+            "enum": [
+              "libs-dx.telemetry.v1"
+            ]
+          },
+          "station": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "example": "DEMO-01"
+          },
+          "start": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1800,
+            "maximum": 253402298999,
+            "multipleOf": 1800,
+            "example": 1798171200
+          },
+          "samples": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 30,
+            "items": {
+              "$ref": "#/components/schemas/Sample"
+            }
+          }
+        }
+      },
+      "Ack": {
+        "type": "object",
+        "required": [
+          "accepted",
+          "id",
+          "duplicate"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "id": {
+            "type": "string",
+            "example": "DEMO-01:1798171200",
+            "description": "站号:窗口起点，需与本次请求完全一致。"
+          },
+          "duplicate": {
+            "type": "boolean",
+            "description": "同一逻辑帧已接收过。"
+          }
+        }
+      }
+    }
+  }
+}
