@@ -191,7 +191,10 @@ model="local-test-double"
         call('/v1/frames',packet,key=viewer,mime=mime,expected=401)
         call('/v1/frames',packet,key=upload,mime='application/xml',expected=415)
         assert call('/v1/frames/'+str(t)) == f
-        ask = call('/v1/ask', {'start':t,'question':'柜内温度是多少？'})
+        call('/v1/ask',{'start':t,'question':'核对','evidence_ids':['does-not-exist']},expected=400)
+        ask = call('/v1/ask', {'start':t,'question':'柜内温度是多少？','evidence_ids':['air_conditioner','fault:O02']})
+        assert 'fault:O02' in prompts[1]['question'] and any(r['id']=='fault:O02' for r in prompts[1]['records'])
+        call('/',expected=404)
         assert ask['frame_id']==state['cloud']['frame_id'] and ask['rejected']==3
         assert len(prompts)==2
         context=call(f'/v1/context?start={t}')

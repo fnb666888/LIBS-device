@@ -297,9 +297,13 @@ struct Ask {
     previous_questions: Vec<String>,
     #[serde(default)]
     previous_answers: Vec<String>,
+    #[serde(default)]
+    evidence_ids: Vec<String>,
 }
 async fn ask(State(w): State<Shared>, Json(q): Json<Ask>) -> Api {
-    if q.question.trim().is_empty()
+    if q.evidence_ids.len() > 10
+        || q.evidence_ids.iter().any(|id| id.len() > 100)
+        || q.question.trim().is_empty()
         || q.question.len() > 3000
         || q.previous_answers.len() > 4
         || q.previous_answers.iter().any(|x| x.len() > 6000)
@@ -326,6 +330,24 @@ async fn ask(State(w): State<Shared>, Json(q): Json<Ask>) -> Api {
     );
     let link = w.link(latest, now());
     let mut ctx = context::build(&w, &e, &q.question);
+    for id in &q.evidence_ids {
+        if ctx.rows.iter().any(|(k, _)| k == id) {
+            continue;
+        }
+        if let Some(text) = context::lookup_fault(id) {
+            ctx.rows.push((id.clone(), text));
+        } else {
+            return Err((StatusCode::BAD_REQUEST, "所选资料不属于该观测时段".into()));
+        }
+    }
+    let context = if q.evidence_ids.is_empty() {
+        context
+    } else {
+        format!(
+            "工程师选定的记录：{}。优先核对这些记录，并说明它们与问题的关系。{context}",
+            json!(q.evidence_ids)
+        )
+    };
     ctx.rows.push((
         "link".into(),
         format!("当前回传状态，仅描述网络，不属于历史测量：{link}"),
@@ -485,6 +507,26 @@ async fn local_only(req: Request, next: Next) -> Response {
     }
     next.run(req).await
 }
+// Static workspace assets are loopback-only. All data still requires the existing local header.
+async fn workspace(req: Request) -> Response {
+    if req.headers().get("host").and_then(|h| h.to_str().ok()) != Some("127.0.0.1:8792") {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let (name, mime) = match req.uri().path() {
+        "/" => ("index.html", "text/html; charset=utf-8"),
+        "/main.js" => ("main.js", "text/javascript; charset=utf-8"),
+        "/evidence.js" => ("evidence.js", "text/javascript; charset=utf-8"),
+        "/style.css" => ("style.css", "text/css; charset=utf-8"),
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
+    let bytes = env::current_exe()
+        .ok()
+        .and_then(|p| fs::read(p.parent()?.join("workspace").join(name)).ok());
+    let Some(body) = bytes else {
+        return (StatusCode::SERVICE_UNAVAILABLE, "未安装仪器智能体前端").into_response();
+    };
+    ([("content-type",mime),("cache-control","no-store"),("x-content-type-options","nosniff"),("content-security-policy","default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")],body).into_response()
+}
 fn views() -> Router<Shared> {
     Router::new()
         .route("/v1/packets/{start}", get(packet))
@@ -548,6 +590,10 @@ pub(super) async fn serve(cfg: Config, dir: PathBuf, station: String, token: Str
                 }),
             )
             .route_layer(middleware::from_fn(local_only))
+            .route("/", get(workspace))
+            .route("/main.js", get(workspace))
+            .route("/evidence.js", get(workspace))
+            .route("/style.css", get(workspace))
             .with_state(w.clone());
         tokio::spawn(async move {
             if let Err(e) = axum::serve(local, desktop).await {

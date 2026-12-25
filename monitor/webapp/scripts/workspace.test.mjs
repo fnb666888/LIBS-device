@@ -1,0 +1,196 @@
+import { Window } from 'happy-dom';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+const win = new Window({ url: 'http://127.0.0.1:8792/' });
+const { document, localStorage } = win;
+Object.assign(globalThis, { window: win, location: win.location, document, localStorage });
+document.body.innerHTML = '<div id="app"></div>';
+const jobs = [],
+  requests = [];
+const t = 1800000000;
+let latest = t,
+  refresh;
+const original = globalThis.setInterval;
+globalThis.setInterval = (fn, ms, ...args) => {
+  if (ms === 15000) {
+    refresh = fn;
+    return 0;
+  }
+  return original(fn, ms, ...args);
+};
+const issue = {
+  issue: 'intensity.WEAK',
+  title: '光谱相对强度偏弱',
+  confirmed: true,
+  recovered: false,
+  at: t,
+  source: 'rules',
+  basis: '低强度',
+  top3: ['入射', '耦合', '样面'].map((location, i) => ({
+    id: 'O0' + (i + 1),
+    location,
+    group: '光路',
+    keywords: '弱光',
+    cause: '原因',
+    check: '对照记录',
+  })),
+};
+globalThis.fetch = async (path, opts) => {
+  const url = new URL(path, win.location.href);
+  assert.equal(opts.headers['X-Libs-Monitor'], 'local');
+  const start = Number(url.searchParams.get('start')) || latest,
+    frame_id = 'demo:' + start,
+    body = opts.body ? JSON.parse(opts.body) : null;
+  const records = [
+    { id: 'laser', text: '{"work_state":0}' },
+    { id: 'gate', text: '许可' },
+    {
+      id: 'trend:intensity.min_ratio_pct',
+      text:
+        '有效 2/30 [UTC秒,值] ' +
+        JSON.stringify([
+          [start, 70],
+          [start + 60, 45],
+        ]),
+    },
+  ];
+  const latestSample = {
+    at: start + 1500,
+    diagnostics: { motor: { frequency_hz: 0 }, laser: { work_state: 0 } },
+    status: { health: { motor: { endpoint: 'COM98', opened: true } }, gate: { allowed: true } },
+  };
+  let data;
+  requests.push({ path: url.pathname.slice(4), body });
+  switch (url.pathname.slice(4)) {
+    case 'history':
+      data = { windows: [latest, t, t - 1800] };
+      break;
+    case 'status':
+      data = {
+        station: 'demo',
+        link: { state: 'received' },
+        report: { start, id: frame_id, state: 'normal', samples: 30, latest: latestSample, issues: {} },
+      };
+      break;
+    case 'ipc':
+      data = { fresh: true, at: t };
+      break;
+    case 'knowledge':
+      data = { faults: issue.top3 };
+      break;
+    case 'context':
+      data = { frame_id, records, investigations: [] };
+      break;
+    case 'ask':
+      data = {
+        frame_id: 'demo:' + body.start,
+        fallback: true,
+        summary: '本地记录',
+        related: issue.top3,
+        investigations: [],
+      };
+      break;
+    case 'cases':
+      if (!body) data = { items: jobs };
+      else {
+        if (body.action === 'open')
+          jobs.push({ id: 'demo-case', title: body.note, start: body.start, state: 'open', updates: [] });
+        else {
+          jobs[0].updates.push({ ...body, at: t });
+          if (body.action === 'close') jobs[0].state = 'closed';
+        }
+        data = jobs[0];
+      }
+      break;
+    case 'model-provider':
+      data = { endpoint: 'http://localhost', model: 'test', key_configured: false };
+      break;
+    default:
+      throw Error(url.pathname);
+  }
+  return new Response(JSON.stringify(data));
+};
+const find = (key) => document.querySelector(`[data-act="${key}"]`);
+const click = (key) => {
+  const b = find(key);
+  assert.ok(b, 'missing ' + key);
+  assert.equal(b.disabled, false, key);
+  b.click();
+};
+const tick = () => new Promise((r) => setTimeout(r, 20));
+const input = (id, text) => {
+  const e = document.getElementById(id);
+  e.value = text;
+  e.dispatchEvent(new win.Event('input'));
+};
+await import('../dist/main.js');
+await tick();
+globalThis.setInterval = original;
+test('对话固定观测、证据选择、可复用工具、现场记录与换帧隔离', async () => {
+  try {
+    assert.match(document.body.textContent, /COM98/);
+    assert.doesNotMatch(document.body.textContent, /COM11/);
+    click('side:knowledge');
+    input('search', '耦合');
+    click('cite:-1:fault:O02');
+    click('pin:fault:O02');
+    input('question', '弱光怎么办？');
+    click('send');
+    await tick();
+    const asks = () => requests.filter((x) => x.path === 'ask').map((x) => x.body);
+    assert.ok(asks().length, document.body.textContent.slice(-550));
+    assert.deepEqual(asks()[0].previous_questions, []);
+    assert.deepEqual(asks()[0].evidence_ids, ['fault:O02']);
+    assert.equal(document.querySelectorAll('.candidate').length, 3);
+    assert.match(document.body.textContent, /45%/);
+    latest = t + 1800;
+    await refresh();
+    await tick();
+    input('question', '还需要什么证据？');
+    click('send');
+    await tick();
+    assert.deepEqual(asks()[1].previous_questions, ['弱光怎么办？']);
+    assert.equal(asks()[1].start, t);
+    click('side:tools');
+    click('tool:trigger');
+    await tick();
+    assert.match(document.body.textContent, /物理触发/);
+    assert.equal(asks().length, 2);
+    click('open-case');
+    input('note', '核查焦面');
+    document.querySelector('form').requestSubmit();
+    await tick();
+    assert.equal(jobs[0].start, t);
+    click('note');
+    input('note', '已核查');
+    document.querySelector('form').requestSubmit();
+    await tick();
+    assert.equal(jobs[0].updates[0].note, '已核查');
+    click('close');
+    input('note', '已处理');
+    document.querySelector('form').requestSubmit();
+    await tick();
+    assert.equal(jobs[0].state, 'closed');
+    click('page:watch');
+    await tick();
+    input('question', '再读整机');
+    click('send');
+    await tick();
+    assert.equal(asks()[2].start, latest);
+    assert.deepEqual(asks()[2].previous_questions, []);
+    assert.equal(asks()[2].evidence_ids, undefined);
+    const session = JSON.parse(localStorage.getItem('libs:chat:demo'))[1];
+    click('session:' + session.id);
+    await tick();
+    assert.match(document.body.textContent, /物理触发/);
+    click('page:settings');
+    await tick();
+    input('key', 'dummy');
+    await refresh();
+    await tick();
+    assert.equal(document.getElementById('key').value, 'dummy');
+    assert.equal(requests.filter((x) => x.path === 'model-provider').length, 1);
+  } finally {
+    await win.happyDOM.close();
+  }
+});

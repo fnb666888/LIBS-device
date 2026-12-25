@@ -2,8 +2,8 @@
 param([switch]$Open)
 $ErrorActionPreference='Stop'
 $dir=$PSScriptRoot
-$exe=Join-Path $dir 'desktop\libs-dx-monitor.exe'
-if(!(Test-Path $exe)){throw 'Native Qt desktop is missing'}
+$exe=Join-Path $dir 'desktop\libs-dx-agent.exe'
+if(!(Test-Path $exe)){throw 'Agent desktop is missing'}
 $me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $parameters='-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "'+$dir+'\open-monitor.ps1"'
 $task='LIBS-DX Monitor UI'

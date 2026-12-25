@@ -18,6 +18,14 @@ pub(super) async fn library() -> Json<Value> {
     Json(json!({"version":KB["version"],"knowledge":KB["knowledge"],"faults":*FAULTS}))
 }
 
+pub(super) fn lookup_fault(id: &str) -> Option<String> {
+    let code = id.strip_prefix("fault:")?;
+    FAULTS
+        .iter()
+        .find(|f| f["id"] == code)
+        .map(|f| format!("{}：{}。核对：{}", f["location"], f["cause"], f["check"]))
+}
+
 fn clean(v: &Value) -> Value {
     match v {
         Value::Object(o) => Value::Object(

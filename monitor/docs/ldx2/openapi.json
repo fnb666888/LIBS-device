@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "LIBS-DX · 值守、交互与数据 API",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "8791 为 Tailscale 接收及令牌访问端；8792 为仅笔记本回环地址的本地工作台。配置、工单修改和接口下载仅本地。"
   },
   "servers": [
@@ -399,6 +399,15 @@
                     },
                     "maxItems": 4,
                     "description": "同帧最近四轮回答，按先后顺序，仅供消解指代。"
+                  },
+                  "evidence_ids": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "description": "工程师选中的观测记录或 fault:编号。服务器从指定窗口及故障库取证并核对引用。"
                   }
                 }
               }

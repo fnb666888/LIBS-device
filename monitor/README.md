@@ -1,6 +1,6 @@
 # LIBS-DX · 整机监控
 
-Windows 工控机运行 `telemetry-send`，笔记本运行 `telemetry-watch`。Rust 服务与原生 C++ Qt Widgets 工作台分离，不提供仪器控制命令。沿用主程序的 `businessd`：不打开串口、启动采集或加载 AvaSpec SDK。关闭笔记本窗口不影响接收服务。
+Windows 工控机运行 `telemetry-send`，笔记本运行 `telemetry-watch`。Rust 服务与 TypeScript 桌面工作台分离，不提供仪器控制命令。沿用主程序的 `businessd`：不打开串口、启动采集或加载 AvaSpec SDK。关闭笔记本窗口不影响接收服务。
 
 ## 值守 + 交互
 
@@ -9,16 +9,16 @@ Windows 工控机运行 `telemetry-send`，笔记本运行 `telemetry-watch`。R
 - **值守**：后台每半小时处理新的状态帧，自动执行 S0 规则、S1 连续样本复核，有授权的模型配置时运行 S2 异步分析。S1 是连续性规则，不把其他激光器的仿真模型当作本机判定。IPC 的心跳和最后一次正式归档分别显示。
 - **交互诊断**：按时段问答，首次发送问题时固定所选时段。最近四轮问答用于消解指代，切换时段清空上下文。未启用模型时，检索设备知识和本帧读数，明确标出本地来源。
 - **调查工单**：对满足确认条件的异常按设备和规则自动跟踪，也可手工创建。保留开始时的时段与证据、后续复核、现场检查结果。连续恢复标记为待确认，不能代替人工关闭。处理记录存放于接收站数据目录 `cases.json`。
-- **API 与模型**：在笔记本本机界面选择 DeepSeek 或兼容 Chat Completions 的接口。填写地址、模型 ID 与 API Key，测试只发无设备数据的格式探针。勾选允许发送证据，选择是否自动分析新帧，保存后立即生效。可在告警研判页手动分析已归档帧。密钥使用 Windows DPAPI 机器范围保护并保存在受限目录，GET 不返回密钥；切换地址需要重新输入密钥。已保存的 `provider.json` 优先于 TOML。
+- **模型设置**：在笔记本本机界面选择 DeepSeek 或兼容 Chat Completions 的接口。填写地址、模型 ID 与 API Key，测试只发无设备数据的格式探针。勾选允许发送证据，选择是否自动分析新帧，保存后立即生效。可在值守页手动复核已归档帧。密钥使用 Windows DPAPI 机器范围保护并保存在受限目录，GET 不返回密钥；切换地址需要重新输入密钥。已保存的 `provider.json` 优先于 TOML。
 
-## 原生桌面工作台
+## 桌面交互
 
-在笔记本桌面打开 **LIBS-DX 整机监控**。程序 `desktop/libs-dx-monitor.exe` 通过本机 API 查询数据，每 15 秒刷新；不使用浏览器或 WebView。右上角选取历史时段，或选择“跟随最新回传”。
+双击笔记本桌面“LIBS-DX 整机监控”。`desktop/libs-dx-agent.exe` 是 Windows WebView2 宿主，`webapp/src/main.ts` 负责交互、会话和工单，`webapp/src/evidence.ts` 负责只读查询与趋势计算。已安装的 Qt `desktop/libs-dx-monitor.exe` 仍可独立启动，WebView2 不可用时作为备用。静态资源只在本机 8792 提供，组网接收端 8791 不挂载前端。关闭桌面不影响后台值守。
 
-- **整机值守**：心跳和已归档的末次快照有独立时间。双击设备查看配置和回读。相对强度曲线为所选时段逐分钟最低值，缺失留空。最新模式可显示心跳中的弱光预警，出现新告警时提示音和任务栏提醒。
-- **告警研判**：按异常切换，分别显示出现时间、现象、是否恢复、规则或模型给出的 Top 3 部位和现场核查方法。告警可转入工单。没有可定位现象时不强行生成排名。
-- **设备知识**：按关键词过滤常见故障，选择一行查看位置、候选原因、核查方法和整机运行依据。共 75 个候选位置与原因组合，不等于 75 个自动检测器。
-- **回传与参数**：查看和导出末次快照、完整半小时帧、上下文、IPC、模型巡检结果。历史时段保留回看标识。IPC 页始终显示当前心跳。
+- **值守**：看本次观测、恢复与待确认项、历史时间线、当前心跳预警，以及关联的调查工单。默认跟随最新回传。回看旧帧时不把当前强度与告警当作历史证据。
+- **对话**：值守下方直接提问或点“新建对话”。首次提交固定观测时段。客户端在当前仪器的本地配置中保存最近 30 个会话；回到历史会话会恢复原选区、资料和引用。仅传同会话此前最多 4 轮，工具计算和本地检索均标注来源。
+- **右栏**：上下文显示真实端点与末次回读。工具箱执行整机读数、区间统计、触发与采集链路核对、前六帧对比及相对强度趋势。结果留在对话中；支持展开依据、导出会话或取证记录。知识库可按关键词查找故障位置、原因、验证方法和设备原理。点击“加入对话上下文”后，`POST /v1/ask` 的 `evidence_ids` 指定最多 10 条依据，服务端从所选时段或故障库重新取证。
+- **调查工单**：现场可从值守或对话建单，在工单记录检查结果、继续追问、定位原帧及关闭调查。自动排序和工程师确认分别保存。
 
 ## 强度比较与告警
 
@@ -40,7 +40,7 @@ Windows 工控机运行 `telemetry-send`，笔记本运行 `telemetry-watch`。R
 {"revision":"图纸版本","parts":[{"unit":"部件名","location":"图号及位置","links":"上游和下游连接","normal":"设计条件与单位","source":"依据页码"}]}
 ```
 
-`GET /v1/context?start=<UTC秒>&question=<问题>` 查看取证记录、相关候选和本地排序；`GET /v1/knowledge` 查询知识和故障全表。设计依据、故障假设、人工记录和采样值均有不同的引用标识。真实模型需在“API 与模型”单独启用。
+`GET /v1/context?start=<UTC秒>&question=<问题>` 查看取证记录、相关候选和本地排序；`GET /v1/knowledge` 查询知识和故障全表。设计依据、故障假设、人工记录和采样值均有不同的引用标识。真实模型需在“模型设置”单独启用。
 
 ## 数据流与判断
 
@@ -60,12 +60,15 @@ Windows 工控机运行 `telemetry-send`，笔记本运行 `telemetry-watch`。R
 
 ## 构建与安装
 
-在 `monitor/` 目录执行 `cargo build --release --locked`。原生桌面用 Qt 6.5+ 的 Widgets、Network 和 C++17。在对应编译器的 Qt 环境下执行：
+在 `monitor/` 目录执行 `cargo build --release --locked`。前端使用 Node.js 24 和 pnpm。桌面宿主使用 Microsoft.Web.WebView2 NuGet SDK（本次验证 1.0.2903.40），运行需要 WebView2 Runtime；备用桌面使用 Qt 6.5+ Widgets、Network。用同一 Windows x64 工具链构建两入口，`WEBVIEW2_SDK` 指向已解包 NuGet 包的根目录。
 
 ```powershell
-cmake -S desktop -B build-qt -DCMAKE_BUILD_TYPE=Release
+pnpm --dir webapp install --frozen-lockfile
+pnpm --dir webapp run build
+pnpm --dir webapp test
+cmake -S desktop -B build-qt -DCMAKE_BUILD_TYPE=Release -DWEBVIEW2_SDK="$env:WEBVIEW2_SDK"
 cmake --build build-qt --config Release
-# 将生成的 libs-dx-monitor.exe 放进 runtime 后部署 Qt 运行库
+# 将生成的 libs-dx-agent.exe、WebView2Loader.dll、libs-dx-monitor.exe 放进 runtime 后部署 Qt 运行库
 windeployqt --release --no-translations runtime/libs-dx-monitor.exe
 python scripts/package.py target/release/libs-dx.exe dist/monitor.zip --desktop runtime
 ```

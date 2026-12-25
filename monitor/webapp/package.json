@@ -1,0 +1,13 @@
+{
+  "name": "libs-dx-workbench",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && node scripts/build.mjs",
+    "test": "node --test scripts/workspace.test.mjs"
+  },
+  "devDependencies": {
+    "happy-dom": "20.0.11",
+    "typescript": "^5.9.0"
+  }
+}
