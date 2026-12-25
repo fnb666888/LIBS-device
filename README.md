@@ -26,7 +26,7 @@ LIBS（激光诱导击穿光谱）现场检测系统的完整控制软件。
 
 ## 整机监控与异常回传
 
-[监控模块及安装说明](monitor/README.md)包含 Windows 工控机只读采样、每半小时 LDX2 回传、原始光谱归档和笔记本监控台。监控进程不持有串口或 SDK，使用现有 `businessd` 的业务接口。分支与验收约定见 [AGENTS.md](AGENTS.md)。
+[监控模块及安装说明](monitor/README.md)包含 Windows 工控机只读采样、每半小时 LDX2 回传、工控机本地强度比较及笔记本原生 Qt 监控台。监控进程不持有串口或 SDK，使用现有 `businessd` 的业务接口。分支与验收约定见 [AGENTS.md](AGENTS.md)。
 
 ## 系统组成
 

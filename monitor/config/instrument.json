@@ -1,0 +1,18 @@
+{
+  "version": "libs-2026.12.25-1",
+  "knowledge": {
+    "overview": "LIBS 激光诱导击穿光谱：脉冲激发样品形成等离子体，收集发射光，Avantes 按积分窗口读出光谱。强度受激发、样品、聚焦、收光和时序共同影响，不能直接折算激光能量或元素含量。当前依据软件实现，光学元件布置、线束编号、焦距、验收阈值待设计图确认。",
+    "topology": "工控机 IPC 上 businessd 持有设备。串口：风冷激光器、TOF101 测距、SU300 检测头移位、机柜空调、三色灯/蜂鸣器；USB：Avantes 光谱仪。health.endpoint 是本帧配置，ports 是枚举，opened 是软件打开；均不保证持续有效回读。COM 号随转接器变化。监控只读缓存、本地已保存光谱，笔记本不控制设备。依据 business/app/device_monitoring.cpp。",
+    "sequence": "启动核对设备和参数 → 检测头停稳确认 → 核对激光标定、布防和门禁 → 激光准备 → 光谱仪首次布防后才进入发射阶段 → 等外触发、积分和读出 → 有效帧发布到显示队列并异步排队写盘；算法独立消费 → 运行期复查门禁，结束核对停机回读。断连等致命错误或连续 3 次采集失败可结束作业；瞬时失败可恢复。依据 business/measurement/job.cpp。",
+    "gate": "依据 business/readiness/verdict.cpp：allowed 需要 armed 且 blocked_by 为空。not_enabled 含光谱未就绪；parameters_incomplete 与 laser_not_commissioned 不同；stop_unconfirmed 是激光停机，head_stop_unconfirmed 是检测头。laser_unavailable、interlock_open、emergency_stopped、laser_fault、over_temperature 均阻断。q_gate_open 仅发射前阻断。warnings 是辅助告警；未布防可处于待机，不等于设备损坏。",
+    "laser": "依据 protocols/laser.cpp 和 businessd 转换：原始联锁 0 闭合，缓存 interlock_1/2=true 已表示闭合，不能再反转；emergency_stop、overtemperature、q_gate_open=true 表示急停、过温、Q 门打开。work_state 0 待机、1 工作放电、2 自适应、3 工作未放电。fault_bits 位 0 至 7 依次输出过流、输入欠压、自适应、接地、直流源、输出过压、MOS 管、芯片。discharge_counter 是累计放电，不证明到样光能；两次待机快照间增长不能定性误发射。",
+    "settings": "settings.groups.*.values 是参数库设定：discharge_current_a 电流 A，frequency_hz 重频 Hz，pulse_width_us 脉宽、discharge_delay_us 放电延迟、q_delay_us 调 Q 延迟均为 µs，q_warmup_s 预热秒；integration_ms 积分毫秒，integration_delay_ns 积分延迟纳秒，capture_timeout_ms 等待毫秒。非实测电流、电压、温控、能量或触发波形。",
+    "spectrometer": "Avantes 按 serial 和 pixels 识别通道，换机后不能套用旧四路像素和模型。wavelength_min_nm/max_nm 是 SDK 标定轴范围，不等于工艺有效波段；high_res_adc 是配置，不能直接推出饱和值。布防、请求同步、SDK 同步标志、真正物理边沿和有效等离子体信号是不同证据。只收到强度摘要时无法判断谱线、元素、自吸收或波长漂移。",
+    "intensity": "工控机本地相对强度 net=P99.5(counts)−中位数，单位 counts。每个序列号单独对比前 12 个合格正值中位数，至少 5 个；连续 3 个低于 60% 报警，连续 3 个达到 75% 才解除。低值不污染基线。仅同参数快照间比较，非逐发参数证明。min_ratio_pct 是该采样间隔最低比，channels 是末次，event 是触发时值。idle 无新谱，reset 参考重建，learning 预热，unavailable 数据不足，不能解释为弱光。相对阈值待样品验证。",
+    "motor": "SU300 经 RS485 Modbus RTU 驱动检测头移位，非输送带。devices/su300.cpp 读 0x2100 和 0x2114 各 4 字，2117H=3 需结合 2101H 停止位、2116H 活动位、零输出和故障码。reference_hz 给定，frequency_hz 输出，stopped 是驱动判断，均非位置传感器。communication_control 通讯控制源，jogging 点动，input_word 数字输入，限位有效性依接线。",
+    "vfd_codes": "本项目 hw/modbus.rs 的 fault_code 映射：0 无，1 模块，2 过压，3 温度，4 变频器过载，5 电机过载，6 外部，10 加速过流，11 减速过流，12 恒速过流，14 欠压，16 RS485，17 制动管，19 双 CPU 通讯，22 电流检测，25 输出缺相。其余码按具体版本手册核对。无响应不是设备返回故障码。",
+    "aux": "TOF101 的 distance_mm 距离、confidence_percent 置信度和 sample_counter 计数需联看；距离不是离焦量，未给目标工作距离。空调 temperature_c 是柜温，humidity_percent 为 %RH，原始 0 需核实；mode_code、风机、cooling、heating、alarms 区分负载和报警。indicator.intent 目标灯态，applied 执行核验，不是实际亮度或蜂鸣声的传感器。",
+    "pipeline": "measurement.running/faulted、shots_captured/failed、disk_backlog、disk_writes_ok/failed 是作业状态和计数；stream.frame_index、dropped_frames 属于显示队列，prediction.enabled/processing/completed/ineligible/skipped_frames/failed 属于计算。进程或会话变化可重置计数；显示丢帧不等于采集失败。参数相同不等于原谱相同。",
+    "time": "每分钟缓存快照，30 分钟一帧；UTC 秒，强度 at_ms 为文件时间毫秒。IPC 心跳仅证明主机通道，150 秒过期，整帧允许 300 秒延迟。issue.confirmed 是规则确认现象，recovered 是后续恢复，均非根因。缺失、缓存滞后、回传迟到、设备离线必须分开。"
+  }
+}

@@ -59,9 +59,10 @@ class Model(http.server.BaseHTTPRequestHandler):
         if '模拟中断' in prompt['question']:
             self.send_error(503)
             return
-        result = {'paragraphs': [
+        result = {'rankings': {'vfd.VFD_FAULT':['M01','M08','M07']},'paragraphs': [
             {'text': '柜内温度 26.5 ℃。', 'cites': ['air_conditioner']},
             {'text': '错误测量 9021 ℃。', 'cites': ['air_conditioner']},
+            {'text':'设备已经故障。','cites':['kb:laser']},
             {'text': '未登记的来源。', 'cites': ['absent']}]}
         body = json.dumps({'choices': [{'finish_reason': 'stop', 'message': {
             'content': json.dumps(result)}}]}).encode()
@@ -164,17 +165,16 @@ model="local-test-double"
         call('/v1/frames', dict(f, samples=[f['samples'][0]]*2), key=upload, expected=400)
         sender = start('telemetry-send')
         until(lambda: not closed.exists())
-        until(lambda: call('/v1/captures')['total']==2)
         until(lambda: (root/'preview.json').exists())
-        assert call('/v1/captures')['ids']==[f'{old_ms+1}_0',f'{old_ms}_1']
-        assert call(f'/v1/captures/{old_ms}_1')==json.loads(spectral)
-        call(f'/v1/captures/{old_ms}_1',key=upload,expected=401)
-        call('/v1/captures/not-an-id',expected=400)
+        call('/v1/captures', expected=404)
+        call(f'/v1/captures/{old_ms}_1',json.loads(spectral),key=upload,expected=404)
+        assert not (root/'captures').exists()
+        assert not (root/'spectra-sent.json').exists()
         stop(sender)
         until(lambda: call('/v1/status').get('cloud'))
         state = call('/v1/status')
         assert state['report']['state']=='recovered' and 'vfd.VFD_FAULT' in state['report']['issues']
-        assert state['cloud']['rejected']==2 and len(state['cloud']['paragraphs'])==1
+        assert state['cloud']['rejected']==3 and len(state['cloud']['paragraphs'])==1
         assert call('/v1/frames', f, key=upload)['duplicate']
         call('/v1/frames', dict(f, samples=f['samples'][1:]), key=upload, expected=409)
         source = tmp / 'v1.json'; source.write_text(json.dumps(f))
@@ -192,9 +192,24 @@ model="local-test-double"
         call('/v1/frames',packet,key=upload,mime='application/xml',expected=415)
         assert call('/v1/frames/'+str(t)) == f
         ask = call('/v1/ask', {'start':t,'question':'柜内温度是多少？'})
-        assert ask['frame_id']==state['cloud']['frame_id'] and ask['rejected']==2
+        assert ask['frame_id']==state['cloud']['frame_id'] and ask['rejected']==3
         assert len(prompts)==2
+        context=call(f'/v1/context?start={t}')
+        assert len(call('/v1/knowledge')['faults'])>=60
+        assert context['investigations'][0]['top3'][0]['id']=='M01'
+        assert ask['investigations'][0]['source']=='model'
+        assert [x['id'] for x in ask['investigations'][0]['top3']]==['M01','M08','M07']
+        call('/v1/context',key=upload,expected=401)
+        call('/v1/context?start=1',expected=404)
         assert call('/v1/analysis',{'start':t})['frame_id']==state['report']['id']
+        for prompt in prompts:
+            rows={r['id']:r['text'] for r in prompt['records']}
+            assert 'interlock_1/2=true' in rows['kb:laser']
+            assert 'SU300' in rows['kb:motor'] and '布防' in rows['kb:sequence']
+            assert 'TEST-AVS' in rows['spectrometer_channels']
+            assert 'fault:M01' in rows and 'history' in rows and 'issue:vfd.VFD_FAULT' in rows
+            assert 'wavelength_nm' not in rows['intensity'] and 'scan_groups' not in str(rows)
+            assert 'EXCLUDE_LARGE_MODEL_RESULTS' not in str(rows)
         assert call('/v1/ipc')['fresh'] is False
         host = {'station':'demo','at':int(time.time()),'ipc':{'hostname':'DUMMY','businessd_reachable':True,'cpu_pct':4}}
         call('/v1/ipc',host,key=viewer,expected=401)
@@ -204,7 +219,8 @@ model="local-test-double"
         call('/v1/model-provider',key=viewer,expected=404)
         assert json.loads(ask['sources']['air_conditioner'])['temperature_c']==26.5
         assert '柜内温度 26.5' in prompts[1]['question']
-        failure=call('/v1/ask',{'start':t,'question':'模拟中断'})
+        failure=call('/v1/ask',{'start':t,'question':'模拟中断：光谱弱光'})
+        assert len(failure['related'])>=3 and failure['related'][0]['id'].startswith('O')
         assert failure['fallback'] and failure['summary']==state['report']['summary']
         assert any(row['id']=='issue:vfd.VFD_FAULT' for row in prompts[1]['records'])
         stop(server)
@@ -216,7 +232,7 @@ model="local-test-double"
         assert call('/v1/frames',late,key=upload)['accepted']
         assert call('/v1/status')['report']['start']==t
         assert call('/v1/history')['windows']==[t,t-3600]
-        assert call('/v1/captures')['total']==2
+        assert all(x['missing'] for x in json.loads(next(x['text'] for x in call('/v1/context?start='+str(t-3600))['records'] if x['id']=='history')))
         raw = tmp / 'frame.json'; raw.write_text(json.dumps(f))
         decoded = json.loads(subprocess.check_output([binary,'telemetry-decode','--frame',raw,'--config',cfg],env=env))
         assert decoded['issues']==state['report']['issues']

@@ -110,3 +110,20 @@ fn triggers_follow_minutes_not_delivery_time() {
     assert_eq!(i["consecutive"], 2);
     assert_eq!(i["confirmed"], true);
 }
+
+#[test]
+fn intensity_warning_requires_real_recovery_and_survives_binary_transport() {
+    let mut f = clean();
+    let i = json!({"state":"weak","frames":3,"alarm":true,"opened":true,"min_ratio_pct":12.0,"channels":{"TEST":{"net":12.0,"baseline":100.0,"weak_streak":3,"ratio_pct":12.0,"alarm":true,"at_ms":f.start*1000}}});
+    f.samples[3].diagnostics["intensity"] = i;
+    for s in &mut f.samples[4..] {
+        s.diagnostics["intensity"] = json!({"state":"idle","frames":0});
+    }
+    let decoded = wire::decode(&wire::encode(&f).unwrap()).unwrap();
+    let report = agent::analyze(&cfg(), &decoded, None);
+    let issue = json!(&report.issues["intensity.WEAK"]);
+    assert_eq!(issue["confirmed"], true);
+    assert_eq!(issue["recovered"], false);
+    f.samples[29].diagnostics["intensity"] = json!({"state":"measured","alarm":false,"frames":3});
+    assert_eq!(agent::analyze(&cfg(), &f, None).state, "recovered");
+}

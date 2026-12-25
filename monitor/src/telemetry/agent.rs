@@ -116,6 +116,26 @@ fn inspect(cfg: &Config, s: &Sample, prev: Option<&Sample>) -> Check {
     };
     let st = &s.status;
     let diag = &s.diagnostics;
+    let intensity = &diag["intensity"];
+    if intensity["opened"] == true || intensity["alarm"] == true {
+        c.add(
+            "intensity",
+            "WEAK",
+            "warning",
+            "光谱相对强度偏弱",
+            intensity.to_string(),
+            "对照同条件历史强度，核对收光、焦点和激发链路",
+        );
+        let issue = c.hits.get_mut("intensity.WEAK").unwrap();
+        issue.confirmed = true;
+        issue.recovered = intensity["alarm"] == false;
+    }
+    if intensity["state"] != "measured" {
+        c.unknown.insert("intensity".into());
+    }
+    if intensity["state"] == "unavailable" || intensity["invalid"].as_u64().is_some_and(|n| n > 0) {
+        c.missing("intensity", "本地强度样本不完整或参数不可用，不能当作弱光");
+    }
     let ipc = &diag["ipc"];
     for (field, rule, title, threshold) in [
         ("cpu_pct", "CPU_HIGH", "工控机 CPU 高负载", 90.),
@@ -438,6 +458,10 @@ pub(super) fn analyze(cfg: &Config, f: &Frame, before: Option<&Report>) -> Repor
                 || (issue.device == "prediction" && !s.status["prediction"].is_object())
             {
                 issue.normal = 0;
+                continue;
+            }
+            if key == "intensity.WEAK" {
+                issue.recovered = true;
                 continue;
             }
             issue.normal += 1;

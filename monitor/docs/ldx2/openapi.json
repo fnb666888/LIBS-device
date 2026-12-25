@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "LIBS-DX · 值守、交互与数据 API",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "8791 为 Tailscale 接收及令牌访问端；8792 为仅笔记本回环地址的本地工作台。配置、工单修改和接口下载仅本地。"
   },
   "servers": [
@@ -216,127 +216,6 @@
         }
       }
     },
-    "/v1/captures": {
-      "get": {
-        "summary": "光谱归档列表，每次至多 200 个",
-        "security": [
-          {
-            "viewBearer": []
-          },
-          {
-            "localOnly": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "before",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "total 与 ids"
-          },
-          "401": {
-            "description": "未经授权"
-          }
-        }
-      }
-    },
-    "/v1/captures/{id}": {
-      "parameters": [
-        {
-          "name": "id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "pattern": "^[1-9][0-9]{12}_(0|[1-9][0-9]*)$"
-          }
-        }
-      ],
-      "get": {
-        "summary": "原始光谱文件",
-        "security": [
-          {
-            "viewBearer": []
-          },
-          {
-            "localOnly": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "原始 JSON"
-          },
-          "401": {
-            "description": "未经授权"
-          }
-        }
-      },
-      "post": {
-        "summary": "归档单个采集文件",
-        "security": [
-          {
-            "uploadBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "X-Libs-Station",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "scan_groups"
-                ],
-                "properties": {
-                  "scan_groups": {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {
-                      "type": "object"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "accepted、id 与原始字节的 sha256"
-          },
-          "401": {
-            "description": "未经授权"
-          }
-        },
-        "servers": [
-          {
-            "url": "http://{receiver}:8791",
-            "description": "组网端，按角色使用独立令牌",
-            "variables": {
-              "receiver": {
-                "default": "127.0.0.1"
-              }
-            }
-          }
-        ]
-      }
-    },
     "/v1/status": {
       "get": {
         "summary": "读取回传、诊断与模型结果",
@@ -416,7 +295,8 @@
           "401": {
             "description": "未获授权"
           }
-        }
+        },
+        "description": "fresh 为真时可见即时弱光 alert 及位置排序；ipc.intensity 仅含摘要，不包含原始光谱。"
       },
       "post": {
         "summary": "上报 IPC 心跳",
@@ -511,6 +391,14 @@
                       "type": "string"
                     },
                     "maxItems": 4
+                  },
+                  "previous_answers": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 4,
+                    "description": "同帧最近四轮回答，按先后顺序，仅供消解指代。"
                   }
                 }
               }
@@ -748,6 +636,71 @@
           {
             "url": "http://127.0.0.1:8792",
             "description": "本机查看与管理，需 X-Libs-Monitor: local"
+          }
+        ]
+      }
+    },
+    "/v1/knowledge": {
+      "get": {
+        "summary": "设备知识、故障位置与检查依据目录",
+        "security": [
+          {
+            "viewBearer": []
+          },
+          {
+            "localOnly": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，JSON 响应"
+          },
+          "400": {
+            "description": "参数无效"
+          },
+          "401": {
+            "description": "未获授权"
+          }
+        }
+      }
+    },
+    "/v1/context": {
+      "get": {
+        "summary": "指定时段模型证据、候选位置与本地 Top 3 排序",
+        "security": [
+          {
+            "viewBearer": []
+          },
+          {
+            "localOnly": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功，JSON 响应"
+          },
+          "400": {
+            "description": "参数无效"
+          },
+          "401": {
+            "description": "未获授权"
+          }
+        },
+        "parameters": [
+          {
+            "name": "start",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "question",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ]
       }

@@ -156,7 +156,7 @@ pub(super) async fn edit(State(w): State<Shared>, Json(b): Json<Edit>) -> Api {
         p.config.model = b.model.trim().to_owned();
         if b.action == "test" {
             let rows = vec![("probe".to_owned(), "连接测试，无设备数据。".to_owned())];
-            let (answer, _) =
+            let (answer, _, _) =
                 crate::s2::ask(&p.config, &key, "仅回复连接成功，引用 probe。", &rows)
                     .await
                     .map_err(|e| (StatusCode::BAD_GATEWAY, e))?;

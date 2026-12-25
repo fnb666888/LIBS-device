@@ -260,16 +260,8 @@ pub(super) async fn run(dir: PathBuf, station: String, token: String) -> Result<
         .timeout(Duration::from_secs(12))
         .build()
         .map_err(|e| e.to_string())?;
-    if let Some(root) = env::var_os("LIBS_DX_CAPTURES") {
-        tokio::spawn(captures::run(
-            root.into(),
-            station.clone(),
-            dir.with_file_name("spectra-sent.json"),
-            url.clone(),
-            client.clone(),
-            token.clone(),
-        ));
-    }
+    let spectra = env::var_os("LIBS_DX_CAPTURES").map(PathBuf::from);
+    let checkpoint = dir.with_file_name("intensity.json");
     let preview_url = url.join("/v1/preview").map_err(|e| e.to_string())?;
     let preview_client = client.clone();
     let preview_token = token.clone();
@@ -298,13 +290,30 @@ pub(super) async fn run(dir: PathBuf, station: String, token: String) -> Result<
             return Err("发送线程已退出".into());
         }
         tx.send_replace(window(at));
-        let sample = collect(at).await;
+        let mut sample = collect(at).await;
+        if let Some(root) = spectra.clone() {
+            let (st, path, snapshot) = (station.clone(), checkpoint.clone(), sample.clone());
+            let summary =
+                tokio::task::spawn_blocking(move || captures::scan(&root, &st, &path, &snapshot))
+                    .await
+                    .map_err(|e| e.to_string())
+                    .and_then(|r| r)
+                    .unwrap_or_else(|err| {
+                        eprintln!("本地强度分析失败：{err}");
+                        json!({"state":"unavailable"})
+                    });
+            sample.diagnostics["intensity"] = summary;
+        }
         if !sample.errors.is_empty() {
             eprintln!("{} {:?}", crate::now(), sample.errors)
         }
         append(&dir, &station, sample.clone())?;
         if env::var("LIBS_DX_IPC_HEARTBEAT").as_deref() == Ok("1") {
-            let msg = json!({"station":station,"at":at,"ipc":sample.diagnostics["ipc"]});
+            let mut host = sample.diagnostics["ipc"].clone();
+            if let Some(i) = sample.diagnostics.get("intensity") {
+                host["intensity"] = i.clone();
+            }
+            let msg = json!({"station":station,"at":at,"ipc":host});
             let client = preview_client.clone();
             let url = ipc_url.clone();
             let key = preview_token.clone();

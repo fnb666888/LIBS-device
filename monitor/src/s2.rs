@@ -12,7 +12,10 @@ use std::time::Duration;
 const PROMPT: &str = "你是 LIBS-DX（激光诱导击穿光谱仪）值守助手 S2。只根据 records 回答用户问题，用简洁的中文。\
 每段必须在 cites 中列出所依据记录的 id（只能用 records 里给出的 id）。数值、时间必须原样来自所引用记录，不得估算或换算。\
 records 中没有的信息直接说明查不到，不要推测原因。候选原因不等于确认根因。不得给出设备控制、停机、发射或参数修改指令；处置由授权人员决定。\
-只返回 JSON：{\"paragraphs\":[{\"text\":\"...\",\"cites\":[\"...\"]}]}";
+kb: 与 design: 是原理和设计依据，fault: 是候选故障，不是现场观测。previous、history 与 case: 不证明本帧状态。\
+仪器异常须引用对应 issue: 或当帧观测；仅引用知识的段落一律以“原理：”开头，不作现场断言。按时序核对共同上游、反证与缺数。\
+逐个异常从对应 issue 的 candidates 中按证据强弱给出恰好三个不同 ID，放入 rankings，键为去掉 issue: 前缀的完整异常键；用正文解释为什么优先、具体部位和区分性核查，附现场与候选引用。无异常返回空 rankings，不能编造概率。\
+只返回 JSON：{\"paragraphs\":[{\"text\":\"...\",\"cites\":[\"...\"]}],\"rankings\":{}}";
 
 pub fn key(data: &Path) -> Option<String> {
     if let Ok(k) = std::env::var("DEEPSEEK_API_KEY")
@@ -77,6 +80,13 @@ pub fn verify(answer: &Value, records: &[(String, String)]) -> (Vec<Paragraph>, 
             dropped.push(format!("引用不存在：{text}"));
             continue;
         }
+        if cites.iter().all(|id| {
+            id.starts_with("kb:") || id.starts_with("fault:") || id.starts_with("design:")
+        }) && !text.starts_with("原理：")
+        {
+            dropped.push(format!("知识不能单独证明本帧状态：{text}"));
+            continue;
+        }
         let joined = cited.join("\n");
         let allowed = numbers(&joined);
         if let Some(n) = numbers(&text).into_iter().find(|n| !allowed.contains(n)) {
@@ -93,7 +103,7 @@ pub async fn ask(
     key: &str,
     question: &str,
     records: &[(String, String)],
-) -> Result<(Vec<Paragraph>, Vec<String>), String> {
+) -> Result<(Vec<Paragraph>, Vec<String>, Value), String> {
     let body = json!({
         "model": s2.model,
         "temperature": 0.2,
@@ -133,7 +143,8 @@ pub async fn ask(
         .unwrap_or("");
     let answer: Value =
         serde_json::from_str(content).map_err(|_| "S2 回答不是约定的 JSON".to_string())?;
-    Ok(verify(&answer, records))
+    let (kept, dropped) = verify(&answer, records);
+    Ok((kept, dropped, answer["rankings"].clone()))
 }
 
 #[cfg(test)]
