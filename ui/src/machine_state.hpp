@@ -67,6 +67,7 @@ struct MachineSnapshot {
     // **这是按钮可用性的唯一来源**：界面不靠"我刚才点过开始所以应该在跑"
     // 这种本地推理去猜。
     bool laser_running = false;
+    QJsonObject inspection;
     QString stop_confirmation;
     QString stop_error;
     QString lamp_intent;

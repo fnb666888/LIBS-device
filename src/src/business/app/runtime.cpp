@@ -151,13 +151,16 @@ libs::VoidResult Runtime::start(const config::SiteConfig& config, const Options&
     prediction_ = std::make_unique<measurement::prediction::Service>(frame_bus_, data_dir + "/predictions");
     prediction_->start();  // No devices or inference in the sampling loop.
 
+    inspection_ = std::make_unique<Inspection>(*this, data_dir);
     start_device_monitoring();
+    if (options.open_devices) inspection_->launch();
 
     running_ = true;
     return libs::VoidResult();
 }
 
 libs::VoidResult Runtime::stop() {
+    if (inspection_) inspection_->shutdown();
     if (!running_) {
         stop_device_monitoring();
         // start 中途失败也可能已经建出 measurement_（它是在 devices_.open()

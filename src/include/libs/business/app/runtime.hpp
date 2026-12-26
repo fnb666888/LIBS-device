@@ -32,6 +32,7 @@
 #include <thread>
 
 #include "libs/business/app/parameter_service.hpp"
+#include "libs/business/app/inspection.hpp"
 #include "libs/business/measurement/frame_bus.hpp"
 #include "libs/business/measurement/job.hpp"
 #include "libs/business/measurement/prediction/service.hpp"
@@ -104,6 +105,8 @@ public:
     libs::Result<json::Value> motor_command(const std::string& action, std::optional<unsigned> duration_ms = std::nullopt);
     json::Value sample_rangefinder();
     libs::Result<measurement::MeasurementStartRecord> start_measurement(const measurement::FireParameters& params);
+    Inspection* inspection() noexcept { return inspection_.get(); }
+    std::mutex& operator_mutex() { return operator_mutex_; }
     config::ParameterStore* parameters() noexcept { return parameters_.get(); }
 
     // 业务一：就绪判定。**未构造（start 未跑）时返回 nullptr**，调用方必须判空。
@@ -185,6 +188,9 @@ private:
     std::mutex auxiliary_device_mutex_;
     std::mutex indicator_sample_mutex_;
     std::mutex rangefinder_sample_mutex_;
+    std::mutex operator_mutex_;
+    std::optional<std::uint16_t> last_range_counter_;
+    Milliseconds last_range_update_ = 0;
     std::mutex acquisition_mutex_;
     std::mutex spectrometer_poll_mutex_;
     std::mutex motor_mutex_;
@@ -247,6 +253,7 @@ private:
     std::unique_ptr<measurement::MeasurementJob> measurement_;
     std::unique_ptr<measurement::prediction::Service> prediction_;
 
+    std::unique_ptr<Inspection> inspection_;
     std::optional<data_delivery::DeliveryStatus> last_delivery_;
 
 };

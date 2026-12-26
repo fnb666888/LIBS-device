@@ -116,7 +116,9 @@ void Writer::persist(const SpectrumFrame& frame) {
         return;
     }
 
-    const std::string blob = json::stringify(data_delivery::to_capture_payload(groups));
+    auto payload = data_delivery::to_capture_payload(groups);
+    if (!frame.inspection_id.empty()) payload.set("inspection_id", frame.inspection_id);
+    const std::string blob = json::stringify(payload);
     const libs::Result<data_delivery::DeliveryStatus> delivered = sink_.deliver(ref, blob);
     if (delivered && delivered.value().local_saved) {
         writes_ok_++;

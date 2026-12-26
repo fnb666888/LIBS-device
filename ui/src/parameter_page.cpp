@@ -692,7 +692,7 @@ ParameterPage::Group* ParameterPage::measurement_group(const QString& name) {
 
 void ParameterPage::apply_snapshot(const MachineSnapshot& snapshot) {
     const bool was_measuring = measuring_;
-    measuring_ = snapshot.laser_running || snapshot.measurement_running
+    measuring_ = snapshot.inspection.value("active").toBool() || snapshot.laser_running || snapshot.measurement_running
         || snapshot.stop_confirmation == QLatin1String("unconfirmed");
     if (measuring_ && !was_measuring) active_range_rules_ = range_rules_;
     snapshot_ = snapshot;

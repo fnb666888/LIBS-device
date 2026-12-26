@@ -40,6 +40,7 @@ json::Value to_json(const ChannelFrame& channel) {
 
 json::Value to_json(const SpectrumFrame& frame) {
     json::Value v = json::object();
+    if (!frame.inspection_id.empty()) v.set("inspection_id", frame.inspection_id);
     v.set("frame_index", json::Value(static_cast<double>(frame.frame_index)));
     v.set("shot_id", json::Value(static_cast<double>(frame.shot_id)));
     v.set("wall_clock_ms", json::Value(static_cast<double>(frame.wall_clock_ms)));

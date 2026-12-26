@@ -145,11 +145,13 @@ add_library(libs_business STATIC
   # 因为它要引用 measurement 的参数类型。
   src/business/app/parameter_service.cpp
   src/business/app/device_monitoring.cpp
+  src/business/app/inspection.cpp
+  src/business/app/inspection_policy.cpp
   src/business/app/motor_control.cpp
   src/business/app/runtime.cpp
   src/business/app/facade.cpp
 )
-target_link_libraries(libs_business PUBLIC libs_devices)
+target_link_libraries(libs_business PUBLIC libs_devices ws2_32)
 target_link_libraries(libs_business PRIVATE libs_warnings)
 
 # 守护进程：main.cpp 是可执行入口，named_pipe_server.cpp 归守护进程所有，
@@ -162,6 +164,10 @@ add_executable(businessd
 target_link_libraries(businessd PRIVATE libs_business advapi32 libs_warnings)
 
 # 业务层测试
+add_executable(test_inspection tests/test_inspection.cpp)
+target_link_libraries(test_inspection PRIVATE libs_test_support libs_business libs_warnings)
+add_test(NAME inspection COMMAND test_inspection)
+
 add_executable(test_business_core tests/test_business_core.cpp)
 target_link_libraries(test_business_core PRIVATE libs_test_support libs_business libs_warnings)
 add_test(NAME business_core COMMAND test_business_core)

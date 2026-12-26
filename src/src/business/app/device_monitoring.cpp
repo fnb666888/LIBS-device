@@ -78,6 +78,7 @@ void Runtime::start_device_monitoring() {
     laser_sample_requested_ = false;
     laser_safety_ = {};
     laser_opened_ = false;
+    last_range_counter_.reset();
     readings_ = json::object();
     readings_.set("motor", json::object());
     readings_.set("laser", json::object());
@@ -186,6 +187,7 @@ void Runtime::sample_laser() {
         }
     }
     std::lock_guard<std::mutex> lock(readings_mutex_);
+    data.set("observed_ms", static_cast<double>(monotonic_ms()));
     readings_.set("laser", std::move(data));
     laser_opened_ = laser != nullptr;
     laser_safety_ = safety;
@@ -331,6 +333,11 @@ json::Value Runtime::sample_rangefinder() {
             data.set("error", json::Value(observed.error().message));
         } else {
             const auto& sample = observed.value();
+            if (!last_range_counter_ || *last_range_counter_ != sample.sample_counter) {
+                last_range_update_ = monotonic_ms();
+                last_range_counter_ = sample.sample_counter;
+            }
+            data.set("observed_ms", static_cast<double>(last_range_update_));
             std::vector<std::string> warnings;
             if (sample.distance_mm) data.set("distance_mm", json::Value(static_cast<double>(*sample.distance_mm)));
             else warnings.emplace_back("当前距离读数不可用");
@@ -371,6 +378,7 @@ void Runtime::sample_air_conditioner() {
                 if (bit.address == kHeaterOn) data.set("heating", json::Value(bit.active));
                 if (bit.address == kIndoorFan) data.set("indoor_fan_on", json::Value(bit.active));
                 if (bit.address == kOutdoorFan) data.set("outdoor_fan_on", json::Value(bit.active));
+                if (bit.address == kHumiditySensorFault) data.set("humidity_sensor_fault", bit.active);
                 if (!bit.is_alarm || !bit.active) continue;
                 alarms.emplace_back(bit.name);
                 if (air_fault(bit.address)) {
@@ -390,7 +398,11 @@ void Runtime::sample_air_conditioner() {
             } else {
                 for (const auto& field : parameters.value().registers) {
                     if (field.address == kIndoorTemp) data.set("temperature_c", json::Value(field.value));
-                    if (field.address == kHumidity) data.set("humidity_percent", json::Value(field.value));
+                    if (field.address == kHumidity) {
+                        data.set("humidity_raw", int(field.raw));
+                        data.set("humidity_percent", field.value);
+                    }
+                    if (field.address == kHumidityCalibration) data.set("humidity_calibration",field.value);
                     if (field.address == kMode) data.set("mode_code", json::Value(static_cast<double>(field.raw)));
                 }
             }

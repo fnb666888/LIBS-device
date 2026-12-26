@@ -1,0 +1,18 @@
+{
+  "automatic": true,
+  "listen_ipv4": "",
+  "port": 45130,
+  "source_ipv4": "",
+  "ttl_ms": 5000,
+  "endpoints_verified": false,
+  "forward_to": "",
+  "travel_timeout_ms": null,
+  "empty_a_mm": null,
+  "empty_b_mm": null,
+  "valid_min_mm": null,
+  "valid_max_mm": null,
+  "model_a": "",
+  "model_b": "",
+  "round_s": 900,
+  "dwell_s": 1800
+}

@@ -1207,6 +1207,24 @@ CASE(manual_stop_and_gate_loss_cancel_pending_sdk_capture_without_waiting_for_tt
         if (module) FreeLibrary(module);
     }
 }
+CASE(inspection_loses_material_during_preparation); {
+    Fixture f;
+    bool permitted=true, opened=false;
+    f.link.on_work_on=[&]{permitted=false;};
+    f.link.on_gate_open=[&]{opened=true;};
+    auto p=make_params();p.permit=[&]{return permitted;};
+    const auto started=f.job->start(p);
+    CHECK(!started); CHECK_EQ(started.error().code,std::string("inspection_cancelled"));
+    CHECK(!opened);CHECK(!f.link.work_state);CHECK(!f.link.q_gate_open);
+}
+CASE(inspection_stopped_while_arming_never_opens_gate); {
+    Fixture f;bool opened=false;int calls=0;
+    f.link.on_gate_open=[&]{opened=true;};
+    f.job->configure_gate_sampling([&]{++calls;},{});
+    auto p=make_params();p.permit=[&]{return calls<2;};
+    auto started=f.job->start(p);CHECK(!started);CHECK(!opened);CHECK(!f.link.work_state);
+    CHECK_EQ(started.error().code,std::string("inspection_cancelled"));
+}
 CASE(interlock_changed_during_preparation_never_opens_gate); {
     Fixture f;
     f.link.on_work_on = [&] { f.facts.laser.interlock_1 = false; };

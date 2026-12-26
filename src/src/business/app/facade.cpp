@@ -159,6 +159,7 @@ std::vector<std::string> BusinessFacade::commands() {
         "recovery_write",
         "health",
         "shutdown",
+        "inspection",
         "measurement_start",
         "measurement_stop",
         "measurement_status",
@@ -211,6 +212,28 @@ Response BusinessFacade::dispatch(const std::string& request_json) {
 }
 
 Response BusinessFacade::handle(const std::string& command, const json::Value& args) {
+    auto* inspection = runtime_.inspection();
+    const auto& action = args["action"].as_string();
+    const bool manual = command=="measurement_start" || command=="capture" || command=="param_set" ||
+        (command=="motor" && (action=="forward" || action=="reverse" || action=="set_frequency")) ||
+        (command=="device_diagnostics" && (action=="test_indicator" || action=="set_air_mode" || action=="set_air_power" || action=="apply_air_conditioner")) ||
+        (command=="device_connection_config" && action=="save");
+    std::unique_lock<std::mutex> lock(runtime_.operator_mutex(),std::defer_lock);
+    if (manual || (command=="inspection" && action!="status") || command=="measurement_stop" ||
+        (command=="motor" && action=="stop")) lock.lock();
+    if (manual && inspection && inspection->active()) return Response::failure(libs::Error::make(
+        libs::ErrorKind::device,"inspection_active","自动巡检值守中，请先停止巡检再进行手动操作"));
+    if (inspection && command=="inspection") {
+        if (action=="status" || !args.has("action")) return Response::success(inspection->status());
+        if (action!="enable" && action!="stop") return Response::failure(libs::Error::make(
+            libs::ErrorKind::invalid_argument,"inspection_action","巡检支持 status / enable / stop"));
+        const auto result=action=="enable" ? inspection->enable() : inspection->stop();
+        return result ? Response::success(inspection->status()) : Response::failure(result.error());
+    }
+    if (inspection && inspection->active() && (command=="measurement_stop" || (command=="motor" && action=="stop"))) {
+        const auto stopped=inspection->stop();
+        if (!stopped && command=="measurement_stop") return Response::failure(stopped.error());
+    }
     if (command == "ping")            return cmd_ping(args);
     if (command == "config_show")     return cmd_config_show(args);
     if (command == "status")          return cmd_status(args);
@@ -302,6 +325,7 @@ Response BusinessFacade::cmd_status(const json::Value& args) {
     v.set("running", json::Value(runtime_.running()));
     v.set("gate", gate_snapshot_json(*monitor));
     v.set("motor", runtime_.motor_status());
+    if (runtime_.inspection()) v.set("inspection", runtime_.inspection()->status());
     // 出光会话是否在进行。界面靠它决定「开始检测 / 停止」哪个可点。
     const auto job_status = runtime_.measurement() ? runtime_.measurement()->status() : measurement::MeasurementStatus{};
     v.set("laser_running", json::Value(job_status.running));

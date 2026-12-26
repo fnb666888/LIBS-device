@@ -276,7 +276,7 @@ VoidResult Laser::writeSession(const LaserSessionSettings& settings,
 VoidResult Laser::prepareContinuous(const LaserSessionSettings& settings,
                                     unsigned settle_timeout_ms,
                                     LaserOperationTrace& trace,
-                                    unsigned poll_interval_ms) {
+                                    unsigned poll_interval_ms, const std::function<bool()>& permit) {
     std::lock_guard<std::recursive_mutex> operation(operation_mutex_);
     const std::pair<const char*, unsigned> parameters[] = {
         {"discharge_current_a", settings.discharge_current_a}, {"pulse_width_us", settings.pulse_width_us},
@@ -314,6 +314,7 @@ VoidResult Laser::prepareContinuous(const LaserSessionSettings& settings,
     const VoidResult clock = writeChecked(cmd::kClockMode, {0x00}, "set_internal_clock_mode", trace);
     if (!clock) return clock.error();
 
+    if (permit && !permit()) return op_error(ErrorKind::device, "inspection_cancelled", "本次检测条件已变化");
     const VoidResult work_on = writeChecked(cmd::kWorkState, {0x01},
                                              "set_work_state_1", trace);
     if (!work_on) {
@@ -326,6 +327,10 @@ VoidResult Laser::prepareContinuous(const LaserSessionSettings& settings,
     const auto started = std::chrono::steady_clock::now();
     const auto deadline = started + std::chrono::milliseconds(settle_timeout_ms);
     while (std::chrono::steady_clock::now() < deadline) {
+        if (permit && !permit()) {
+            (void)stopContinuous(trace);
+            return op_error(ErrorKind::device, "inspection_cancelled", "激光准备期间检测条件已变化");
+        }
         const auto actual = readActual(&trace);
         if (!actual) {
             trace.failed_step = "settle_read";

@@ -70,6 +70,7 @@ struct ChannelFrame {
 //  3. **帧里不做显示加工**。没有归一化、没有基线扣除、没有累加平均。
 //     UI 想显示归一化曲线自己算 —— 把显示口径写死在业务层，改口径就得改库。
 struct SpectrumFrame {
+    std::string inspection_id;
     std::int64_t frame_index = 0;
     std::uint64_t shot_id = 0;
     std::uint64_t wall_clock_ms = 0;

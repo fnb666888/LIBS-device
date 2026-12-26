@@ -174,6 +174,7 @@ private:
     // ── 三按钮 ───────────────────────────────────────────────────────
     StatusDot* gate_status_ = nullptr;
     QPushButton* start_btn_ = nullptr;
+    QLabel* inspection_label_ = nullptr;
     QPushButton* stop_btn_ = nullptr;
     // 测量启停命令尚未返回时禁用重复点击：
     // 两次 measurement_start 会起两个作业，而界面上只看得见一个。

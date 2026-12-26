@@ -79,6 +79,7 @@ $layers = [ordered]@{
         # 放 shared 会直接违反下面的依赖方向检查。
         "src/business/app/parameter_service.cpp",
         "src/business/app/device_monitoring.cpp",
+        "src/business/app/inspection.cpp", "src/business/app/inspection_policy.cpp",
         "src/business/app/motor_control.cpp",
         "src/business/app/runtime.cpp",
         "src/business/app/facade.cpp")
@@ -135,7 +136,7 @@ foreach ($name in $layers.Keys) {
 $linkOrder = @(
     (Join-Path $outDir "libs_devices.a"),
     (Join-Path $outDir "libs_transport.a"))
-$businessOrder = @((Join-Path $outDir "libs_business.a")) + $linkOrder
+$businessOrder = @((Join-Path $outDir "libs_business.a")) + $linkOrder + @("-lws2_32")
 
 # FrameQueue 是零**设备**依赖，但仍然要 json 与时间工具 —— 这两个纯函数文件
 # 不含任何设备符号。只链它们，就能让链接器本身守住"没有设备依赖"这条纪律：
@@ -182,6 +183,7 @@ $tests = [ordered]@{
     "test_air_conditioner_device"   = @("tests/test_air_conditioner_device.cpp",   $linkOrder)
     "test_device_actions"           = @("tests/test_device_actions.cpp",           $linkOrder)
     "test_spectrometer" = @("tests/test_spectrometer.cpp", $linkOrder)
+    "test_inspection" = @("tests/test_inspection.cpp", $businessOrder)
     "test_business_core"     = @("tests/test_business_core.cpp",     $businessOrder)
     "test_business_services" = @("tests/test_business_services.cpp", $businessOrder)
     "test_business_facade"   = @("tests/test_business_facade.cpp",   $businessOrder)

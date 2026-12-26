@@ -1,5 +1,6 @@
 #pragma once
 #include <mutex>
+#include <functional>
 
 #include <cstdint>
 #include <string>
@@ -111,7 +112,8 @@ public:
     VoidResult prepareContinuous(const LaserSessionSettings& settings,
                                  unsigned settle_timeout_ms,
                                  LaserOperationTrace& trace,
-                                 unsigned poll_interval_ms = 200);
+                                 unsigned poll_interval_ms = 200,
+                                 const std::function<bool()>& permit = {});
     VoidResult openQGate(LaserOperationTrace& trace);
     VoidResult startContinuous(const LaserSessionSettings& settings,
                                unsigned settle_timeout_ms,

@@ -1,0 +1,399 @@
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include "libs/business/app/runtime.hpp"
+#include "libs/business/shared/time_util.hpp"
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+namespace business::app {
+using namespace inspection;
+namespace {
+using json::Value;
+using namespace std::chrono_literals;
+const char* belt_name(int n) { return n==1 ? "A" : n==2 ? "B" : ""; }
+libs::Error problem(const std::string& message) {
+    return libs::Error::make(libs::ErrorKind::device, "inspection_blocked", message);
+}
+int number(const Value& v, int low, int high) {
+    const double f = v.as_number(-1);
+    return f>=low && f<=high && std::floor(f)==f ? static_cast<int>(f) : 0;
+}
+bool recent(const Value& state, Tick now, Tick max_age) {
+    const auto t = state["observed_ms"].as_number(-1);
+    return t>0 && now>=t && now-t<=max_age;
+}
+bool laser_off(const Value& r, Tick now) {
+    const auto& l=r["laser"];
+    return recent(l,now,3200) && l["work_state"].as_number(-1)==0 && !l["q_gate_open"].as_bool(true)
+        && l["interlock_1"].as_bool() && l["interlock_2"].as_bool() && !l["emergency_stop"].as_bool(true)
+        && !l["overtemperature"].as_bool(true) && l["fault_bits"].as_number(-1)==0;
+}
+struct Config {
+    Policy policy;
+    bool automatic=false, forward_is_b=false;
+    int travel=0, ttl=0, port=0;
+    std::string model[2];
+    sockaddr_in local{};
+    in_addr source{};
+    std::string missing;
+    void require(bool ready,const char* key) {
+        if (!ready) { if (!missing.empty()) missing+="、"; missing+=key; }
+    }
+    void read(const std::string& file, const config::SiteConfig& site) {
+        std::ifstream in(file, std::ios::binary);
+        std::ostringstream bytes; bytes << in.rdbuf(); Value c;
+        if (!in || !json::parse(bytes.str(),c).ok || !c.is_object()) { missing="巡检配置 inspection.json"; return; }
+        automatic=c["automatic"].as_bool();
+        const auto& m=site.motor;
+        require(site.laser.enabled && site.spectrometer.enabled && site.spectrometer.wait_for_laser_trigger &&
+            site.rangefinder.serial.enabled && m.connection.serial.enabled && m.jog_ms, "设备与外触发配置");
+        require(m.forward_limit_mask && m.reverse_limit_mask && c["endpoints_verified"].as_bool(),"A/B 到位反馈");
+        forward_is_b=c["forward_to"].as_string()=="B";
+        travel=number(c["travel_timeout_ms"],100,50000);
+        require((forward_is_b || c["forward_to"].as_string()=="A") && travel,"移位方向和最长行程时间");
+        policy.empty[0]=number(c["empty_a_mm"],21,65534); policy.empty[1]=number(c["empty_b_mm"],21,65534);
+        require(policy.empty[0] && policy.empty[1],"两带空带标定");
+        policy.min_distance=number(c["valid_min_mm"],1,65534); policy.max_distance=number(c["valid_max_mm"],1,65534);
+        require(policy.min_distance && policy.max_distance>policy.min_distance,"可测距离窗口");
+        policy.round_ms=1000LL*number(c["round_s"],1,86400); policy.dwell_ms=1000LL*number(c["dwell_s"],1,86400);
+        require(policy.round_ms && policy.dwell_ms,"轮次与驻留时长");
+        model[0]=c["model_a"].as_string(); model[1]=c["model_b"].as_string();
+        for (const auto& branch:model) require(branch.empty() || branch=="oxide" || branch=="sulfide", "矿种模型");
+        port=number(c["port"],1024,65535); ttl=number(c["ttl_ms"],500,60000);
+        local.sin_family=AF_INET; local.sin_port=htons(static_cast<u_short>(port));
+        require(port && ttl && inet_pton(AF_INET,c["listen_ipv4"].as_string().c_str(),&local.sin_addr)==1 &&
+            local.sin_addr.s_addr && inet_pton(AF_INET,c["source_ipv4"].as_string().c_str(),&source)==1 &&
+            source.s_addr,"来料信号源");
+    }
+    int endpoint(const Value& motor) const {
+        if (!motor["forward_limit"].is_bool() || !motor["reverse_limit"].is_bool()) return 0;
+        const bool f=motor["forward_limit"].as_bool(), r=motor["reverse_limit"].as_bool();
+        if (f==r) return 0;
+        return f==forward_is_b ? 2 : 1;
+    }
+};
+} // namespace
+
+struct Inspection::Impl {
+    Runtime& rt;
+    const std::string path,hold;
+    Config cfg;
+    std::atomic<bool> enabled{false}, closing{false}, revoked{false}, ending{false};
+    std::thread worker;
+    std::mutex step_mutex, snapshot_mutex, signal_mutex, frame_mutex;
+    Value snapshot=json::object();
+    std::vector<std::pair<Tick,bool>> outcomes;
+    SOCKET socket_=INVALID_SOCKET;
+    bool winsock=false;
+    Feed feed;
+    Tick next_bind=0, move_until=0, next_range=0, began=0;
+    int target=0, moving=0, position=0, signal=-1;
+    Schedule plan;
+    measurement::FireParameters params;
+    measurement::MeasurementStatus initial;
+    bool measuring=false, have_params=false, stopping_move=false;
+    std::string task, phase, detail;
+    explicit Impl(Runtime& owner,const std::string& dir):rt(owner),path(dir+"/inspection.json"),hold(dir+"/inspection.hold") {}
+    ~Impl() { close_input(); if (winsock) WSACleanup(); }
+    void close_input() {
+        if (socket_!=INVALID_SOCKET) closesocket(socket_);
+        socket_=INVALID_SOCKET; feed={};
+    }
+    // Source reports occupancy only. There is no remote movement or emission command.
+    int read_feed() {
+        std::lock_guard<std::mutex> lock(signal_mutex);
+        const auto now=monotonic_ms();
+        if (socket_==INVALID_SOCKET) {
+            if (!winsock || now<next_bind) return -1;
+            next_bind=now+3000;
+            socket_=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP); u_long nonblocking=1;
+            if (socket_==INVALID_SOCKET || ioctlsocket(socket_,FIONBIO,&nonblocking) ||
+                bind(socket_,reinterpret_cast<const sockaddr*>(&cfg.local),sizeof(cfg.local))) {
+                close_input(); return -1;
+            }
+        }
+        for (int i=0;i<32;++i) {
+            char buf[1024]; sockaddr_in peer{}; int length=sizeof(peer);
+            int n=recvfrom(socket_,buf,sizeof(buf),0,reinterpret_cast<sockaddr*>(&peer),&length);
+            if (n==SOCKET_ERROR) {
+                if (WSAGetLastError()!=WSAEWOULDBLOCK) { close_input(); return -1; }
+                break;
+            }
+            if (peer.sin_addr.s_addr!=cfg.source.s_addr) continue;
+            Value v;
+            if (json::parse(std::string(buf,n),v).ok) {
+                if (feed.accept(v,rt.config().station_id,wall_clock_ms(),now,cfg.ttl) &&
+                    guarded_belt && !(feed.mask & guarded_belt)) revoked.store(true);
+            }
+        }
+        return feed.current(now);
+    }
+    int guarded_belt=0;
+    void drain() {
+        std::lock_guard<std::mutex> lock(frame_mutex);
+        const Tick gap=std::max<Tick>(2000,3000/std::max(1u,params.laser.frequency_hz));
+        for (auto item:outcomes) plan.frame(item.first,item.second,gap);
+        outcomes.clear();
+    }
+    std::string id() const {
+        return task+"-"+belt_name(plan.belt)+"-v"+std::to_string(plan.visit)+"-r"+std::to_string(plan.round);
+    }
+    void publish(const std::string& state,const std::string& reason) {
+        const bool changed=state!=phase || reason!=detail;
+        phase=state;detail=reason;
+        Value v=json::object();const auto now=monotonic_ms();
+        v.set("active",enabled.load());v.set("phase",phase);v.set("detail",reason);
+        v.set("task_id",task); v.set("started_ms",double(began));v.set("setup_missing",cfg.missing);
+        v.set("position",belt_name(position));v.set("target",belt_name(target));v.set("feed_mask",signal);
+        v.set("visit",int(plan.visit));v.set("round",int(plan.round));v.set("frames",int(plan.frames));
+        v.set("failed",int(plan.rejected));v.set("acquired_ms",double(plan.acquired));
+        v.set("round_ms",double(cfg.policy.round_ms));v.set("dwell_ms",double(cfg.policy.dwell_ms));
+        if (plan.dual_since>=0) v.set("remaining_ms",double(std::max<Tick>(0,cfg.policy.dwell_ms-(now-plan.dual_since))));
+        if (plan.belt) v.set("inspection_id",id());
+        if (!enabled && began) v.set("ended_ms",double(wall_clock_ms()));
+        { std::lock_guard<std::mutex> lock(snapshot_mutex); snapshot=v; }
+        if (changed) rt.log().write(logging::RecordKind::state_change,"巡检："+reason,v);
+    }
+    void finish_round(const std::string& why) {
+        if (!plan.belt || (!plan.frames && !plan.rejected)) return;
+        auto v=json::object(); v.set("inspection_id",id());v.set("reason",why);
+        v.set("frames",int(plan.frames)); v.set("rejected",int(plan.rejected));
+        v.set("acquired_ms",double(plan.acquired)); v.set("complete",plan.acquired>=cfg.policy.round_ms);
+        v.set("ended_ms",double(wall_clock_ms()));
+        rt.log().write(logging::RecordKind::state_change,"巡检轮次汇总",v);
+        plan.advance();
+    }
+    bool halt_laser() {
+        if (!measuring) return !rt.measurement()->stop_unconfirmed();
+        revoked=true;
+        auto result=rt.measurement()->stop();
+        measuring=false; guarded_belt=0; drain(); plan.pause(); next_range=monotonic_ms();
+        return result.ok() && rt.measurement()->status().stop_confirmation==measurement::StopConfirmation::confirmed;
+    }
+    void persist_hold(const std::string& why) {
+        std::ofstream f(hold,std::ios::binary|std::ios::trunc); f<<why; f.flush();
+        if (!f) rt.log().write(logging::RecordKind::exception_recovery,"未能保存巡检停用状态");
+    }
+    bool terminate(std::string why,bool latch) {
+        ending=true;enabled=false; revoked=true;
+        bool motion_ok=true;
+        if (moving) {
+            rt.motor_command("stop");
+            const Tick end=monotonic_ms()+3000;
+            while (!rt.motor_status()["stopped"].as_bool() && monotonic_ms()<end) std::this_thread::sleep_for(50ms);
+            motion_ok=rt.motor_status()["stopped"].as_bool();
+            if (!motion_ok) { why+="；电机停机未确认";latch=true; }
+            moving=0;position=0;
+        }
+        const bool safe=halt_laser();
+        if (!safe) { why+="；激光停机未确认"; latch=true; }
+        if (latch) persist_hold(why);
+        close_input();finish_round(why);
+        const auto s=rt.measurement()->status();
+        Value totals=json::object();totals.set("task_id",task);totals.set("reason",why);
+        totals.set("ended_ms",double(wall_clock_ms()));totals.set("started_ms",double(began));
+        totals.set("captured",double(s.shots_captured-initial.shots_captured));
+        totals.set("failed",double(s.shots_failed-initial.shots_failed));
+        totals.set("written",double(s.disk_writes_ok-initial.disk_writes_ok));
+        totals.set("write_failed",double(s.disk_writes_failed-initial.disk_writes_failed));
+        totals.set("stop_confirmation",measurement::to_json(s)["stop_confirmation"]);
+        rt.log().write(logging::RecordKind::state_change,"巡检任务结束",totals);
+        publish(latch?"fault":"idle",why);ending=false;return safe && motion_ok;
+    }
+    void fail(const std::string& why) { terminate(why,true); }
+    void wait(const std::string& state,const std::string& reason) {
+        if (!halt_laser()) { fail("暂停失败"); return; }
+        publish(state,reason);
+    }
+    void begin() {
+        plan={};position=target=moving=0;signal=-1;next_bind=0;have_params=false;
+        began=wall_clock_ms();task=rt.config().station_id+"-"+std::to_string(began);
+        initial=rt.measurement()->status();enabled=true;
+        publish(cfg.missing.empty()?"starting":"setup",cfg.missing.empty()?"正在核对巡检条件":"等待配置："+cfg.missing);
+    }
+    bool can_acquire(int belt,Tick after,Tick deadline) {
+        if (revoked || !enabled || closing || rt.shutdown_requested()) return false;
+        const auto mask=read_feed(); const auto r=rt.device_readings(); const auto now=monotonic_ms();
+        const auto& m=r["motor"]; const auto& d=r["rangefinder"];
+        const bool allow=mask>0 && (mask&belt) && !(mask==3 && deadline>0 && now>=deadline) &&
+            cfg.endpoint(m)==belt && m["stopped"].as_bool() && m["fault_code"].as_number(-1)==0 &&
+            recent(m,now,800) && recent(d,now,2200) && d["observed_ms"].as_number()>after &&
+            cfg.policy.measurable(belt,int(d["distance_mm"].as_number(-1)));
+        if (!allow) revoked=true;
+        return allow && !revoked && enabled && !closing;
+    }
+    void start_measure() {
+        const int b=position; const Tick after=next_range;
+        const Tick deadline=plan.dual_since<0 ? 0 : plan.dual_since+cfg.policy.dwell_ms;
+        revoked=false;guarded_belt=b;
+        const auto& branch=cfg.model[b-1];
+        if (!branch.empty() && rt.prediction()->status()["branch"].as_string()!=branch) {
+            const auto set=rt.prediction()->configure(true,branch);
+            if (!set) {fail(set.error().message);return;}
+        }
+        auto p=params;p.inspection_id=id();
+        p.permit=[this,b,after,deadline]{return can_acquire(b,after,deadline);};
+        p.frame_outcome=[this](bool ok){
+            std::lock_guard<std::mutex> lock(frame_mutex);
+            outcomes.emplace_back(monotonic_ms(),ok);
+        };
+        publish("preparing","已判矿，复核门禁与光谱仪布防");
+        const auto started=rt.start_measurement(p);
+        if (!started) {
+            guarded_belt=0;
+            if (!rt.measurement()->stop_unconfirmed() && (started.error().code=="inspection_cancelled" ||
+                (revoked && (started.error().code=="capture_cancelled" || started.error().code=="capture_not_armed")))) {
+                next_range=monotonic_ms();publish("waiting_range","准备已取消，重新判矿");return;
+            }
+            fail(started.error().message);return;
+        }
+        measuring=true;
+        if (!p.permit()) { wait("waiting_range","条件已变化，重新判矿");return; }
+        publish("measuring","光谱采集中");
+    }
+    void move_to(int belt) {
+        if (!halt_laser()) { fail("换带前停机失败");return; }
+        finish_round("切换传送带");
+        rt.measurement()->refresh_gate();
+        if (!laser_off(rt.device_readings(),monotonic_ms())) {fail("换带前激光关闭未确认");return;}
+        if (!enabled || closing || rt.shutdown_requested()) return;
+        const int mask=read_feed(); if (mask<=0 || !(mask&belt)) return;
+        const auto direction=(belt==2)==cfg.forward_is_b?"forward":"reverse";
+        const auto moved=rt.motor_command(direction,static_cast<unsigned>(cfg.travel));
+        if (!moved) {fail(moved.error().message);return;}
+        moving=belt;position=0;plan.belt=0;plan.dual_since=-1;stopping_move=false;
+        move_until=monotonic_ms()+cfg.travel+3000;
+        publish("moving","激光关闭，正在移向 "+std::string(belt_name(belt))+" 带");
+    }
+    void tick_move(const Value& r,Tick now) {
+        const auto& m=r["motor"];
+        // After the drive acknowledges a limit stop its last running sample is deliberately cleared.
+        if (m["stop_pending"].as_bool() && !m.has("fault_code") && now<move_until && laser_off(r,now)) return;
+        if (!laser_off(r,now) || !recent(m,now,800) || m["fault_code"].as_number(-1)!=0 ||
+            !m["communication_control"].as_bool() || now>move_until ||
+            (m["forward_limit"].as_bool() && m["reverse_limit"].as_bool())) {
+            fail("移位异常：检查激光关机回读、行程与变频器");return;
+        }
+        if (signal<0) { fail("移位中来料信号失效，停止并核实位置"); return; }
+        const auto where=cfg.endpoint(m);
+        if (where==moving && m["jog_requested"].as_bool() && !stopping_move) {
+            stopping_move=true;
+            if (!rt.motor_command("stop")) fail("到位后电机停止失败");
+            return;
+        }
+        if (m["stopped"].as_bool()) {
+            if (m.has("jog_error") && m["jog_error"].as_string()!="点动方向的限位已触发") {
+                fail(m["jog_error"].as_string());return;
+            }
+            if (where!=moving) { fail("电机已停但目标带未到位"); return; }
+            position=moving; moving=0; next_range=now; plan.arrive(position,signal,now);
+            publish("waiting_range","已到位，等待本带新测距");
+        }
+    }
+    void tick() {
+        if (!cfg.missing.empty()) {
+            if (monotonic_ms()<next_bind) return;
+            Config updated;updated.read(path,rt.config());
+            if (!updated.automatic) return;
+            cfg=updated;next_bind=monotonic_ms()+3000;
+            if (!cfg.missing.empty()) {publish("setup","等待配置："+cfg.missing);return;}
+            next_bind=0;
+        }
+        signal=read_feed();
+        const auto r=rt.device_readings();const auto now=monotonic_ms();const auto& m=r["motor"];
+        if (moving) {tick_move(r,now);return;}
+        drain();
+        const auto s=rt.measurement()->status();
+        if (s.stop_confirmation==measurement::StopConfirmation::unconfirmed ||
+            (measuring && !s.running && (s.faulted || !revoked))) {
+            fail(s.last_error_message.empty()?"测量异常终止或停机未确认":s.last_error_message);return;
+        }
+        if (measuring && revoked) {wait("waiting_range","许可已撤回，等待下一次有效观测");return;}
+        const int where=cfg.endpoint(m);
+        if (!where || !recent(m,now,800) || !m["stopped"].as_bool() || m["fault_code"].as_number(-1)!=0 ||
+            (position && where!=position)) {
+            if (position || measuring) fail("停稳或到位反馈丢失");
+            else publish("waiting_position","等待唯一到位信号和电机停稳");
+            return;
+        }
+        if (!position) {position=where;plan.arrive(where,signal,now);next_range=now;}
+        target=plan.select(signal,position,now,cfg.policy);
+        if (plan.acquired>=cfg.policy.round_ms) {
+            if (!halt_laser()) { fail("满轮停机失败");return; }
+            finish_round("达到采集时长");publish("round_end","本轮已结束，复核来料");return;
+        }
+        if (target==0) {
+            if (signal<0) next_range=now;
+            wait(signal<0?"waiting_signal":"waiting_feed",signal<0?"等待有效来料报文":"两带均无料，原位等待");return;
+        }
+        if (!have_params) {
+            const auto fp=rt.parameter_service().fire_parameters(json::object());
+            if (!fp) { fail(fp.error().message);return; }
+            params=fp.value();params.override_delay=params.override_timeout=params.override_integration=true;
+            have_params=true;
+        }
+        if (!rt.monitor()->latest().allowed) {fail("安全门禁未放行："+rt.monitor()->latest().detail);return;}
+        if (target!=position) {move_to(target);return;}
+        const auto& d=r["rangefinder"];
+        if (!d["opened"].as_bool() || d.has("error")) {fail("测距通信中断，恢复后请核实并重新启用");return;}
+        if (!recent(d,now,2200) || d["observed_ms"].as_number()<=next_range || !d["distance_mm"].is_number()) {
+            wait("waiting_range","等待本带有效新测距");return;
+        }
+        if (!cfg.policy.measurable(position,int(d["distance_mm"].as_number()))) {
+            wait("waiting_material","料层或可测距离超窗，继续测距");return;
+        }
+        if (!measuring) start_measure(); else publish("measuring","光谱采集中");
+    }
+    void run() {
+        while (!closing) {
+            if (enabled) {
+                std::lock_guard<std::mutex> step(step_mutex);
+                try { if (enabled && !closing && !rt.shutdown_requested()) tick(); }
+                catch (const std::exception& e) { fail(std::string("巡检异常：")+e.what()); }
+            }
+            std::this_thread::sleep_for(50ms);
+        }
+    }
+};
+
+Inspection::Inspection(Runtime& rt,std::string dir):impl_(std::make_unique<Impl>(rt,dir)) {}
+Inspection::~Inspection() { shutdown(); }
+void Inspection::launch() {
+    auto& x=*impl_;
+    WSADATA w{};x.winsock=WSAStartup(MAKEWORD(2,2),&w)==0;
+    x.cfg.read(x.path,x.rt.config());
+    if (x.cfg.automatic && !std::filesystem::exists(x.hold)) x.begin();
+    else x.publish("idle",std::filesystem::exists(x.hold)?"已停用，等待本机重新启用":"静止调参");
+    x.worker=std::thread([&x]{x.run();});
+}
+void Inspection::shutdown() {
+    auto& x=*impl_;x.closing=true;x.revoked=true;
+    if (x.worker.joinable()) x.worker.join();
+    if (x.enabled || x.measuring || x.moving) x.terminate("工控机服务退出",false);
+}
+bool Inspection::active() const {return impl_->enabled || impl_->ending;}
+json::Value Inspection::status() const {
+    std::lock_guard<std::mutex> l(impl_->snapshot_mutex);return impl_->snapshot;
+}
+libs::VoidResult Inspection::enable() {
+    auto& x=*impl_; std::lock_guard<std::mutex> step(x.step_mutex);
+    if (x.closing || !x.worker.joinable() || x.rt.shutdown_requested()) return problem("巡检服务未启动");
+    if (x.enabled) return {};
+    if (x.rt.measurement()->running() || x.rt.measurement()->stop_unconfirmed() ||
+        x.rt.motor_status()["jog_requested"].as_bool() || x.rt.motor_status()["stop_pending"].as_bool())
+        return problem("请先停止手动作业并核对停机状态");
+    x.cfg=Config{};x.cfg.read(x.path,x.rt.config());
+    if (!x.cfg.automatic) return problem("请完成现场巡检配置后再启用");
+    std::filesystem::remove(x.hold);x.begin();return {};
+}
+libs::VoidResult Inspection::stop() {
+    auto& x=*impl_;x.ending=true;x.revoked=true;x.enabled=false;
+    std::lock_guard<std::mutex> step(x.step_mutex);
+    x.persist_hold("operator_stop");
+    if (!x.terminate("本机停止，静止调参",false)) return problem("激光或电机停机未确认");
+    return {};
+}
+} // namespace business::app

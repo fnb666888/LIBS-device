@@ -327,14 +327,22 @@ void MainWindow::build_action_bar(QVBoxLayout* root) {
     row->setSpacing(16);
     bar->body()->addLayout(row);
 
-    // 开始检测 —— 发 measurement_start。
-    start_btn_ = new QPushButton(QStringLiteral("开始检测"), bar);
+    start_btn_ = new QPushButton(QStringLiteral("自动巡检"), bar);
     start_btn_->setObjectName(QStringLiteral("startBig"));
     start_btn_->setMinimumSize(140, 48);
     start_btn_->setToolTip(QStringLiteral(
         "启动激光触发光谱采集，持续显示并保存数据。\n"
         "启动前自动检查设备状态与测量条件。"));
-    connect(start_btn_, &QPushButton::clicked, this, &MainWindow::on_start_detection);
+    connect(start_btn_, &QPushButton::clicked, this, [this] {
+        if (command_in_flight_) return;
+        command_in_flight_=true;
+        call_async(QStringLiteral("inspection"), {{"action", "enable"}}, 10000,
+            [this](const QJsonObject& data, bool ok, const QString& error) {
+                command_in_flight_=false;
+                set_banner(ok ? data.value("detail").toString() : error, ok?Level::Idle:Level::Warn);
+                if (state_poller_) state_poller_->request_refresh();
+            });
+    });
     row->addWidget(start_btn_);
 
     // 停止检测 —— 发 measurement_stop。
@@ -350,6 +358,10 @@ void MainWindow::build_action_bar(QVBoxLayout* root) {
     gate_status_->set_max_width(460);
     gate_status_->set_state(Level::Idle, QStringLiteral("等待读取安全门禁"));
     row->addWidget(gate_status_);
+    inspection_label_ = new QLabel(bar);
+    inspection_label_->setWordWrap(true);
+    inspection_label_->setStyleSheet(QStringLiteral("font-size: 15px; font-weight: 600; color: #12465a; padding-top: 4px;"));
+    bar->body()->addWidget(inspection_label_);
     row->addStretch(1);
     root->addWidget(bar);
     render_buttons(MachineSnapshot{});
@@ -707,7 +719,7 @@ void MainWindow::render_gate(const MachineSnapshot& s) {
         level = Level::Danger;
     } else if (gate.allowed) {
         const bool active = s.laser_running || s.measurement_running;
-        label = active ? QStringLiteral("检测中") : QStringLiteral("可检测");
+        label = active ? QStringLiteral("测量作业中") : QStringLiteral("安全门禁通过");
         detail = warnings;
         level = detail.isEmpty() ? Level::Ok : Level::Warn;
     } else {
@@ -829,23 +841,30 @@ void MainWindow::render_buttons(const MachineSnapshot& s) {
     const bool unconfirmed = s.stop_confirmation == QLatin1String("unconfirmed");
     if (param_page_) param_page_->set_measurement_command_pending(command_in_flight_);
 
-    if (start_btn_) {
-        start_btn_->setEnabled(connected && s.gate.allowed && !command_in_flight_ && !s.laser_running && !unconfirmed);
-        start_btn_->setToolTip(unconfirmed ? QStringLiteral("停机未确认，请重新执行停止检测并核对结果。") : s.laser_running
-                                   ? QStringLiteral("激光正在出光。先点「停止检测」再重新开始。")
-                                   : QStringLiteral(
-                                         "启动激光触发光谱采集，持续显示并保存数据。\n"
-                                         ""
-                                         "条件不满足时业务层一条写指令都不会发。"));
+    const auto& v=s.inspection;
+    const bool active=v.value("active").toBool();
+    const bool busy=s.laser_running || s.measurement_running;
+    start_btn_->setEnabled(connected && !v.isEmpty() && !active && !busy && !unconfirmed && !command_in_flight_);
+    start_btn_->setToolTip(QStringLiteral("按本机已保存的两带标定、来料和轮次设置自动巡检。"));
+    stop_btn_->setText(active?QStringLiteral("停止巡检"):QStringLiteral("停止检测"));
+    stop_btn_->setEnabled(connected && !command_in_flight_ && (active || busy || unconfirmed));
+    stop_btn_->setToolTip(QStringLiteral("退出自动巡检并停止测量，停用状态在重启后保留。"));
+    if (!connected || v.isEmpty()) {
+        inspection_label_->setText(QStringLiteral("巡检状态未知 · 等待工控机服务"));
+        return;
     }
-    if (stop_btn_) {
-        stop_btn_->setEnabled(connected && !command_in_flight_ && (s.laser_running || unconfirmed));
-        stop_btn_->setToolTip(unconfirmed ? QStringLiteral("重新请求停机并读取确认。") : s.laser_running
-                                  ? QStringLiteral(
-                                        "停止测量：把剩余帧写完再返回，然后确认激光已关断。\n"
-                                        "停止是安全方向的动作，不做二次确认。")
-                                  : QStringLiteral("当前未在出光，此按钮无事可做。"));
+    QStringList fields;
+    fields << (active?QStringLiteral("自动巡检") : busy?QStringLiteral("手动检测"):QStringLiteral("静止调参"));
+    const auto pos=v.value("position").toString();
+    if (active && !pos.isEmpty()) fields << pos+QStringLiteral(" 带");
+    fields << v.value("detail").toString();
+    if (active && v.value("visit").toInt()>0) {
+        fields << QStringLiteral("第 %1 轮 · %2 / %3 秒 · %4 帧").arg(v.value("round").toInt())
+          .arg(v.value("acquired_ms").toInt()/1000).arg(v.value("round_ms").toInt()/1000).arg(v.value("frames").toInt());
+        if (v.contains("remaining_ms")) fields << QStringLiteral("距换带 %1 秒").arg(v.value("remaining_ms").toInt()/1000);
     }
+    inspection_label_->setText(fields.join(QStringLiteral("   |   ")));
+    inspection_label_->setToolTip(v.value("task_id").toString());
 }
 
 // ── 光谱 ────────────────────────────────────────────────────────────────
@@ -1078,6 +1097,15 @@ void MainWindow::on_stop_detection() {
     if (command_in_flight_) return;
     command_in_flight_ = true;
     if (state_poller_) render_buttons(state_poller_->snapshot());
+    if (state_poller_ && state_poller_->snapshot().inspection.value("active").toBool()) {
+        call_async(QStringLiteral("inspection"), {{"action","stop"}}, 60000,
+            [this](const QJsonObject& data,bool ok,const QString& error){
+                command_in_flight_=false;
+                set_banner(ok ? data.value("detail").toString() : error,ok?Level::Idle:Level::Danger);
+                if (state_poller_) state_poller_->request_refresh();
+            });
+        return;
+    }
     set_banner(QStringLiteral("正在停止测量（把剩余帧写完再返回）……"), Level::Warn);
 
     // 不做二次确认：停止是往安全方向走的动作，让操作员点两次才能收光，

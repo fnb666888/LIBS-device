@@ -109,6 +109,7 @@ json::Value Service::input_for(const SpectrumFrame& frame, const std::string& br
     auto input = json::object(), spectrum = json::object(), group = json::object();
     input.set("schema_version", "libs.algorithm.v1"); input.set("request_id", request);
     auto context = json::object();
+    if (!frame.inspection_id.empty()) context.set("inspection_id",frame.inspection_id);
     context.set("frame_index", static_cast<double>(frame.frame_index));
     context.set("shot_id", static_cast<double>(frame.shot_id));
     context.set("captured_at_ms", static_cast<double>(frame.wall_clock_ms));

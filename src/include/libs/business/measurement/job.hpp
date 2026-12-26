@@ -95,6 +95,10 @@ struct FireParameters {
     bool override_integration = false;
     bool override_timeout = false;
     bool override_delay = false;
+    std::function<bool()> permit;
+    std::function<void(bool)> frame_outcome;
+    std::string inspection_id;
+
 };
 
 // 一次测量作业的启动记录。**任何失败都要有记录** —— 现场排障靠它，

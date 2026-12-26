@@ -42,6 +42,7 @@ MachineSnapshot parse_status(const QJsonObject& p) {
     s.valid = true;
     s.wall_clock_ms = static_cast<qint64>(p.value("wall_clock_ms").toDouble());
     s.running = bool_of(p, "running");
+    s.inspection = p.value("inspection").toObject();
     s.log_records = static_cast<qint64>(p.value("log_records").toDouble());
 
     // ── health ────────────────────────────────────────────────────────

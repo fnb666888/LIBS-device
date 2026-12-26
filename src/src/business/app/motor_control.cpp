@@ -84,6 +84,7 @@ bool Runtime::motor_limit(const Su300Status& status, Su300Direction direction) c
 
 void Runtime::publish_motor(const libs::Result<Su300Status>& status) {
     auto data = json::object();
+    data.set("observed_ms", static_cast<double>(monotonic_ms()));
     data.set("configured", json::Value(config_.motor.connection.serial.enabled));
     data.set("opened", json::Value(devices_.motor() != nullptr));
     data.set("control_enabled", json::Value(config_.motor.jog_ms != 0));
@@ -289,9 +290,10 @@ libs::Result<json::Value> Runtime::motor_command(const std::string& action, std:
     if (config_.laser.enabled) {
         measurement_->refresh_gate();
         std::lock_guard<std::mutex> readings_lock(readings_mutex_);
-        if (!laser_safety_.available || !laser_safety_.q_gate || !laser_safety_.emergency_stop ||
+        if (readings_["laser"]["work_state"].as_number(-1) != 0 ||
+            !laser_safety_.available || !laser_safety_.q_gate || !laser_safety_.emergency_stop ||
             !laser_safety_.interlock_1 || !laser_safety_.interlock_2)
-            return motor_error("motor_laser_not_safe", "无法确认光闸关闭、联锁闭合且急停解除");
+            return motor_error("motor_laser_not_safe", "无法确认激光已停机、光闸关闭、联锁闭合且急停解除");
     }
     const auto status = drive->read_status();
     publish_motor(status);

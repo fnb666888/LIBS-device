@@ -94,6 +94,8 @@ libs::Result<MeasurementStartRecord> MeasurementJob::start(const FireParameters&
     initial.scans = 1;
     const auto rate = validate_capture_rate(params.laser.frequency_hz, initial);
     if (!rate) return rate.error();
+    if (params.permit && !params.permit())
+        return libs::Error::make(libs::ErrorKind::device, "inspection_cancelled", "本次检测条件已变化");
     struct Startup {
         std::mutex mutex;
         std::condition_variable cv;
@@ -114,7 +116,7 @@ libs::Result<MeasurementStartRecord> MeasurementJob::start(const FireParameters&
         last_error_message_.clear();
     }
     const auto prepared = laser_->prepareContinuous(to_device_settings(params.laser),
-                                                   params.laser.settle_timeout_ms, startup->trace);
+                                                   params.laser.settle_timeout_ms, startup->trace, 200, params.permit);
     if (!prepared) {
         {
             std::lock_guard<std::mutex> lock(mutex_);
@@ -139,10 +141,13 @@ libs::Result<MeasurementStartRecord> MeasurementJob::start(const FireParameters&
                 std::lock_guard<std::mutex> gate_lock(gate_mutex_);
                 if (sample_gate_inputs_) sample_gate_inputs_();
                 const auto verdict = readiness_.evaluate_now();
-                const auto opened = verdict.allowed
-                    ? laser_->openQGate(startup->trace)
-                    : libs::VoidResult(libs::Error::make(libs::ErrorKind::device,
-                        "gate_lost_during_startup", "布防完成后门禁未放行：" + verdict.detail));
+                const auto opened = [&]() -> libs::VoidResult {
+                    if (!verdict.allowed) return libs::Error::make(libs::ErrorKind::device,
+                        "gate_lost_during_startup", "布防完成后门禁未放行：" + verdict.detail);
+                    if (active_params_.permit && !active_params_.permit())
+                        return libs::Error::make(libs::ErrorKind::device, "inspection_cancelled", "开闸前检测条件已变化");
+                    return laser_->openQGate(startup->trace);
+                }();
                 emitting_ = opened.ok();
                 if (emitting_ && gate_phase_changed_) gate_phase_changed_();
                 {
@@ -346,6 +351,7 @@ bool MeasurementJob::loop(std::function<libs::VoidResult()> on_armed,
                                                 first ? &initial : nullptr);
         if (first) { on_first(frame); first = false; }
         if (stopping_.load()) break;
+        if (active_params_.frame_outcome) active_params_.frame_outcome(frame.ok());
         if (!frame.ok()) {
             // An isolated missed trigger may recover; device loss cannot.
             shots_failed_++;
@@ -446,6 +452,7 @@ SpectrumFrame MeasurementJob::capture_once(const std::function<libs::VoidResult(
         hook = capture_hook_;
     }
 
+    frame.inspection_id = active_params_.inspection_id;
     frame.wall_clock_ms = wall_clock_ms();
     frame.captured_monotonic_ms = monotonic_ms();
     // **本流程每一帧都是激光触发采到的测量谱**，所以恒为 true。
@@ -486,7 +493,10 @@ SpectrumFrame MeasurementJob::capture_once(const std::function<libs::VoidResult(
         result = libs::Error::make(libs::ErrorKind::unsupported, "spectrometer_not_open",
                                    "光谱仪未打开或未启用，无法采集");
     } else {
-        result = spectrometer->captureOnce(request, on_armed, [this] { return stopping_.load(); });
+        result = spectrometer->captureOnce(request, on_armed, [this] {
+            if (active_params_.permit && !active_params_.permit()) stopping_.store(true);
+            return stopping_.load();
+        });
     }
 
     if (!result) {
