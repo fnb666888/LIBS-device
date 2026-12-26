@@ -94,6 +94,20 @@ fn route_for(key: &str) -> Option<&'static Route> {
         .or_else(|| ROUTES.iter().find(|r| r.rules.contains(&rule)))
 }
 
+pub(super) fn route_id(key: &str) -> Option<&'static str> {
+    route_for(key).map(|r| r.id)
+}
+pub(super) fn checks_for(route: &str) -> Vec<Value> {
+    ROUTES
+        .iter()
+        .find(|r| r.id == route)
+        .into_iter()
+        .flat_map(|r| &r.locations)
+        .filter_map(|code| FAULTS.iter().find(|f| f["id"] == *code).cloned())
+        .take(3)
+        .collect()
+}
+
 // Quality flags and read failures explain a snapshot; neither is a new hardware fault.
 fn observations(e: &Entry) -> (Vec<Value>, Vec<Value>) {
     let mut signals = Vec::new();
@@ -105,9 +119,10 @@ fn observations(e: &Entry) -> (Vec<Value>, Vec<Value>) {
         }
     }
     let mut humidity = Vec::new();
-    for sample in &e.frame.samples {
+    for (index, sample) in e.frame.samples.iter().enumerate() {
         if !sample.errors.is_empty() {
-            events.push(json!({"at":sample.at,"local":local_time(sample.at),"errors":clean(&json!(sample.errors)),"gate":sample.status["gate"]["state"],"parameters_ready":sample.settings["readiness"]["ready"],"stream_index":sample.stream["frame_index"],"shots_failed":sample.measurement["shots_failed"],"intensity":sample.diagnostics["intensity"]["state"]}));
+            let next=e.frame.samples.get(index+1).filter(|s|s.at/60==sample.at/60+1).map(|s|json!({"at":s.at,"parameters_ready":s.settings["readiness"]["ready"],"intensity":s.diagnostics["intensity"]["state"]}));
+            events.push(json!({"next_minute":next,"at":sample.at,"local":local_time(sample.at),"errors":clean(&json!(sample.errors)),"gate":sample.status["gate"]["state"],"parameters_ready":sample.settings["readiness"]["ready"],"stream_index":sample.stream["frame_index"],"shots_failed":sample.measurement["shots_failed"],"intensity":sample.diagnostics["intensity"]["state"]}));
         }
         if let Some(n) = sample.diagnostics["air_conditioner"]["humidity_percent"].as_f64() {
             humidity.push(n);
@@ -261,6 +276,16 @@ fn candidates(e: &Entry, key: &str, q: &str) -> Vec<Value> {
         _ => "",
     };
     let route = route_for(key);
+    // A co-occurrence is a lead, not causation. A recovered event from another
+    // interval must not change this event's priority.
+    let overlaps = |name: &str| {
+        e.report.issues.get(name).is_some_and(|v| {
+            let other = json!(v);
+            other["last"].as_i64().is_some_and(|last| {
+                last >= e.frame.start && at.is_some_and(|peak| last.abs_diff(peak) <= 60)
+            })
+        })
+    };
     let mut list = Vec::new();
     for entry in FAULTS.iter() {
         let id = entry["id"].as_str().unwrap();
@@ -338,15 +363,11 @@ fn candidates(e: &Entry, key: &str, q: &str) -> Vec<Value> {
         }
         if rule == "WEAK"
             && id == "O02"
-            && e.report
-                .issues
-                .keys()
-                .any(|k| k.starts_with("rangefinder."))
+            && (overlaps("rangefinder.RANGE_WINDOW") || overlaps("rangefinder.RANGE_INVALID"))
         {
             score += 30;
         }
-        if rule == "WEAK" && id == "O07" && e.report.issues.contains_key("measurement.shots_failed")
-        {
+        if rule == "WEAK" && id == "O07" && overlaps("measurement.shots_failed") {
             score += 30;
         }
         if score > 0 {
@@ -370,7 +391,7 @@ impl Context {
     }
 }
 
-fn local_time(sec: i64) -> String {
+pub(super) fn local_time(sec: i64) -> String {
     jiff::Timestamp::from_second(sec)
         .map(|t| {
             t.to_zoned(jiff::tz::TimeZone::system())
@@ -444,6 +465,13 @@ pub(super) fn build(w: &Watch, e: &Entry, q: &str) -> Context {
                 }
             }
         }
+    }
+    rows.push(("limits".into(), super::physics::LIMITS.into()));
+    if let Some(event) = super::physics::pressure(e) {
+        rows.push((
+            "observation:pipe".into(),
+            format!("{}{}", event.finding, event.boundary),
+        ));
     }
     let mut groups = Vec::new();
     let mut add = |list: &[Value]| {

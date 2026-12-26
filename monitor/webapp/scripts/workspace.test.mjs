@@ -113,6 +113,23 @@ globalThis.fetch = async (path, opts) => {
       };
       break;
     case 'ask':
+      if (body.question === '已在焦点吗？') {
+        data = {
+          mode: 'physics',
+          frame_id: 'demo:' + body.start,
+          assessment: {
+            id: 'range_focus',
+            route: 'weak',
+            finding: '距离有记录。',
+            boundary: '不能证明对焦。',
+            next: '核对焦平面标定。',
+            discriminate: '对照样面基准。',
+            cites: ['gate'],
+          },
+          paragraphs: [{ text: '距离有记录。不能证明对焦。', cites: ['gate'] }],
+        };
+        break;
+      }
       if (body.question === '柜温多少？') {
         data = {
           mode: 'reading',
@@ -250,6 +267,17 @@ test('对话固定观测、证据选择、可复用工具、现场记录与换�
     assert.equal(document.querySelector('.turn .call'), null);
     assert.equal(document.querySelector('.turn .candidate'), null);
     assert.equal(document.querySelector('.turn .evidence').open, false);
+    input('question', '已在焦点吗？');
+    click('send');
+    await tick();
+    const check = document.querySelector('.reasoning');
+    assert.ok(check && !check.open);
+    assert.match(check.textContent, /核对焦平面标定/);
+    const count = jobs.length;
+    click('check-case:1');
+    assert.match(document.getElementById('note').value, /对照样面基准/);
+    click('cancel');
+    assert.equal(jobs.length, count);
     click('page:settings');
     await tick();
     input('key', 'dummy');

@@ -274,7 +274,15 @@ impl Question {
             if req.evidence_ids.contains(id)
                 || matches!(
                     id.as_str(),
-                    "window" | "link" | "cache" | "health" | "ports" | "events" | "version"
+                    "window"
+                        | "link"
+                        | "cache"
+                        | "health"
+                        | "ports"
+                        | "events"
+                        | "version"
+                        | "limits"
+                        | "observation:pipe"
                 )
             {
                 return true;
@@ -427,7 +435,7 @@ pub(super) fn reading(e: &Entry, req: &Ask, kind: &Question) -> Option<Value> {
     let text = match row[field].as_f64().filter(|_| valid) {
         None => format!("末次采样没有可用的{name}读数。"),
         Some(0.) if field == "humidity_percent" => "湿度读数为 0% RH，实际湿度待核实。".to_owned(),
-        Some(x) => format!("{name} {x}{unit}。"),
+        Some(x) => format!("{name} {}{unit}。", (x * 1000.).round() / 1000.),
     };
     let mut response = answer(e, text, &[device]);
     response["sample_at"] = json!(s.at);

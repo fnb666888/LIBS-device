@@ -21,6 +21,8 @@ struct Entry {
 mod cases;
 #[path = "context.rs"]
 mod context;
+#[path = "physics.rs"]
+mod physics;
 #[path = "watch_provider.rs"]
 mod provider;
 #[path = "reply.rs"]
@@ -275,9 +277,21 @@ async fn model(w: &Watch, e: &Entry, q: &str, mut ctx: context::Context) -> Resu
     let key = provider.ready(w)?;
     let rows = ctx.rows;
     let prompt = format!("仅分析指定半小时的观测，不能当作实时状态。{q}");
-    let (paragraphs, dropped, rankings) =
+    let (mut paragraphs, dropped, rankings) =
         crate::s2::ask(&provider.config, &key, &prompt, &rows).await?;
+    let mut conflicts = Vec::new();
+    paragraphs.retain(|p| {
+        if let Some(reason) = physics::conflict(&p.text, &p.cites, e) {
+            conflicts.push(reason);
+            false
+        } else {
+            true
+        }
+    });
     if paragraphs.is_empty() {
+        if !conflicts.is_empty() {
+            return Err(format!("模型结论未通过核对：{}", conflicts.join("；")));
+        }
         return Err("云端没有通过证据校验的段落".into());
     }
     context::rerank(&mut ctx.groups, &rankings);
@@ -286,7 +300,7 @@ async fn model(w: &Watch, e: &Entry, q: &str, mut ctx: context::Context) -> Resu
         .filter(|(id, _)| paragraphs.iter().any(|p| p.cites.contains(id)))
         .collect();
     Ok(
-        json!({"frame_id":e.report.id,"at":now(),"style":"brief-v1","model":provider.config.model,"investigations":ctx.groups,"paragraphs":paragraphs,"sources":sources,"rejected":dropped.len()}),
+        json!({"frame_id":e.report.id,"at":now(),"style":"brief-v1","model":provider.config.model,"investigations":ctx.groups,"paragraphs":paragraphs,"sources":sources,"rejected":dropped.len()+conflicts.len(),"conflicts":conflicts}),
     )
 }
 #[derive(Deserialize)]
@@ -346,7 +360,19 @@ async fn ask(State(w): State<Shared>, Json(q): Json<Ask>) -> Api {
             return Err((StatusCode::BAD_REQUEST, "所选资料不属于该观测时段".into()));
         }
     }
+    if !kind.overview
+        && let Some(check) = physics::assess(&e, &search)
+        && q.evidence_ids.iter().all(|id| check.cites.contains(id))
+    {
+        let mut answer = physics::render(check, &e, &ctx, kind.explicit_ranks, kind.detailed);
+        answer["link"] = link;
+        return Ok(Json(answer));
+    }
     kind.scope(&mut ctx, &q);
+    if let Some(check) = physics::assess(&e, &search) {
+        ctx.rows
+            .push(("constraint:measurement".into(), json!(check).to_string()));
+    }
     let mut context = format!("交互问答。{}", kind.instructions());
     if kind.followup {
         let history:Vec<_>=q.previous_questions.iter().enumerate().map(|(i,question)|json!({"question":question,"answer":q.previous_answers.get(i).map(|s|s.chars().take(280).collect::<String>())})).collect();

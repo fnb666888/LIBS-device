@@ -11,6 +11,7 @@ import {
   localReply,
   intent,
   type Answer,
+  type Assessment,
   type Context,
   type Fault,
   type Issue,
@@ -24,6 +25,7 @@ import {
 type Page = 'watch' | 'chat' | 'cases' | 'settings';
 type Panel = 'context' | 'tools' | 'knowledge' | 'evidence' | 'archive';
 type Turn = {
+  assessment?: Assessment;
   q: string;
   answer: string;
   refs: string[];
@@ -377,11 +379,19 @@ class Workspace {
     const checks = candidates
       ? `<details class="more" ${m.showChecks ? 'open' : ''}><summary>${m.groups?.length ? '查看异常与核查位置' : '查看可能原因和核查方法'}</summary>${candidates}</details>`
       : '';
+    const a = m.assessment;
+    const verify = a
+      ? `<details class="more reasoning"><summary>如何验证这个判断</summary>
+      ${m.answer.includes(a.boundary) ? '' : `<p>${h(a.boundary)}</p>`}
+      ${m.answer.includes(a.next) ? '' : `<p>${h(a.next)}</p>`}
+      ${m.answer.includes(a.discriminate) ? '' : `<p>${h(a.discriminate)}</p>`}
+      <div class="actions">${btn('map:' + a.route, '查故障图谱', 'context', 'small')}${btn('check-case:' + i, '带着核查项建单', 'cases', 'small')}</div></details>`
+      : '';
     const evidence =
       m.refs.length || m.reason
         ? `<details class="more evidence"><summary>查看依据${m.refs.length ? ' · ' + m.refs.length : ''}</summary>${this.refs(m.refs, i)}${m.reason ? `<small>${h(m.reason)}</small>` : ''}</details>`
         : '';
-    return `${main ? `<p class="response">${h(main)}</p>` : ''}${extra}${tool}${checks}${evidence}`;
+    return `${main ? `<p class="response">${h(main)}</p>` : ''}${extra}${verify}${tool}${checks}${evidence}`;
   }
   reviewBody(a: Answer) {
     if (!a.paragraphs?.length) return '';
@@ -602,7 +612,16 @@ class Workspace {
           turn.refs = [...new Set([...reply.refs, ...pins])];
           if (!a.investigations?.length) turn.faults = a.related?.slice(0, 3);
         } else {
-          turn.from = a.mode === 'reading' ? `设备读数 · ${time(a.sample_at)}` : a.model || 'S2';
+          turn.from =
+            a.mode === 'physics'
+              ? '证据核对'
+              : a.mode === 'reading'
+                ? `设备读数 · ${time(a.sample_at)}`
+                : a.model || 'S2';
+          turn.assessment = a.assessment;
+          if (a.assessment && a.related?.length) turn.faults = a.related;
+          if (a.conflicts?.length)
+            turn.reason = '已排除不受证据支持的表述：' + [...new Set(a.conflicts)].join('；');
           turn.answer = a.paragraphs?.map((p) => p.text).join('\n\n') ?? '';
           turn.refs = [...new Set(a.paragraphs?.flatMap((p) => p.cites) ?? [])];
           turn.sources = a.sources;
@@ -734,6 +753,19 @@ class Workspace {
       this.pins = [];
       this.caseId = arg;
       this.draw();
+      return;
+    }
+    if (cmd === 'check-case') {
+      const turn = this.current?.turns[Number(arg)];
+      const check = turn?.assessment;
+      if (!turn || !check || this.stamp !== this.current?.start || this.loading || !this.connected)
+        return this.toast('请等待原时段加载完成');
+      this.caseDialog('open');
+      el<HTMLTextAreaElement>('note').value =
+        `${turn.q.slice(0, 130)}\n观测：${check.finding}\n核查：${check.next}\n判别：${check.discriminate}`.slice(
+          0,
+          900,
+        );
       return;
     }
     if (cmd === 'open-case') return this.caseDialog('open');

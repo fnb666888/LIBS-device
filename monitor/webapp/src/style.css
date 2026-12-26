@@ -1504,3 +1504,22 @@ button.small {
 .more small {
   overflow-wrap: anywhere;
 }
+
+.reasoning[open] {
+  border-left: 3px solid #cbdaf7;
+  padding: 4px 12px;
+  background: #f7f9fe;
+  border-radius: 5px;
+}
+.reasoning[open] p {
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 5px 0;
+}
+.reasoning .actions {
+  gap: 3px;
+}
+.reasoning .small {
+  padding: 5px 6px;
+  color: var(--blue);
+}

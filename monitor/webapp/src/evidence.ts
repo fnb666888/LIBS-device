@@ -57,7 +57,18 @@ export type Context = {
   investigations: Issue[];
   related?: Fault[];
 };
+export type Assessment = {
+  id: string;
+  route: string;
+  finding: string;
+  boundary: string;
+  next: string;
+  discriminate: string;
+  cites: string[];
+};
 export type Answer = {
+  assessment?: Assessment;
+  conflicts?: string[];
   sample_at?: number;
   link?: { state: string; latest_start?: number };
   mode?: string;
@@ -146,6 +157,9 @@ export const tools: Record<Tool, { name: string; refs: string[] }> = {
 };
 export const labels: Record<string, string> = {
   window: '回传窗口',
+  limits: '测量与判断边界',
+  'constraint:measurement':'物理证据核对',
+  'observation:pipe': '接口与强度时间线',
   ports: '端口枚举',
   cache: '缓存状态',
   events: '逐分钟接口错误',

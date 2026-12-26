@@ -64,6 +64,12 @@ class Model(http.server.BaseHTTPRequestHandler):
             {'text': '错误测量 9021 ℃。', 'cites': ['air_conditioner']},
             {'text':'设备已经故障。','cites':['kb:laser']},
             {'text': '未登记的来源。', 'cites': ['absent']}]}
+        if '反例混合' in prompt['question']:
+            result['paragraphs'] += [
+                {'text':'激光器内部温度为 26.5 ℃。','cites':['air_conditioner']},
+                {'text':'外触发成功。','cites':['gate']},
+                {'text':'湿度探头已损坏。','cites':['air_conditioner']},
+                {'text':'当前变频器无故障。','cites':['history']}]
         body = json.dumps({'choices': [{'finish_reason': 'stop', 'message': {
             'content': json.dumps(result)}}]}).encode()
         self.send_response(200)
@@ -227,11 +233,21 @@ model="local-test-double"
         assert json.loads(ask['sources']['air_conditioner'])['temperature_c']==26.5
         assert '柜内温度 26.5' not in prompts[1]['question']
         follow=call('/v1/ask',{'start':t,'question':'那为什么是零？','previous_questions':['湿度是多少？'],'previous_answers':['湿度读数为零。']})
-        assert '湿度是多少' in prompts[-1]['question'] and '湿度读数为零' in prompts[-1]['question']
+        assert follow['mode']=='physics' and '42% RH' in follow['assessment']['finding']
+        continued=call('/v1/ask',{'start':t,'question':'它在上个时段有变化吗？','previous_questions':['柜温多少？'],'previous_answers':['柜内温度 26.5 ℃。']})
+        assert '柜温多少' in prompts[-1]['question'] and '柜内温度 26.5' in prompts[-1]['question']
         assert follow['investigations']==[] and follow['frame_id']==reading['frame_id']
         mixed=call('/v1/ask',{'start':t,'question':'柜温和电机输出频率有什么关系？'})
         assert {'motor','air_conditioner'}<={r['id'] for r in prompts[-1]['records']}
-        failure=call('/v1/ask',{'start':t,'question':'模拟中断：光谱弱光怎么排查？'})
+        audit=call('/v1/ask',{'start':t,'question':'反例混合：整机诊断'})
+        assert len(audit['conflicts'])==4 and len(audit['paragraphs'])==1,audit
+        assert audit['paragraphs'][0]['text']=='柜内温度 26.5 ℃。'
+        count=len(prompts)
+        focus=call('/v1/ask',{'start':t,'question':'测距仪置信度能证明在焦点吗？'})
+        assert focus['assessment']['id']=='range_focus' and '128 mm' in focus['assessment']['finding']
+        assert focus['sample_at']==f['samples'][-1]['at'] and len(prompts)==count
+        assert set(focus['assessment']['cites'])==set(focus['sources'])
+        failure=call('/v1/ask',{'start':t,'question':'模拟中断：光谱弱光的常见原因有哪些？'})
         assert len(failure['related'])>=3 and failure['related'][0]['id'].startswith('O')
         assert failure['fallback'] and failure['summary']==state['report']['summary']
         assert any(row['id']=='issue:vfd.VFD_FAULT' for row in prompts[0]['records'])
