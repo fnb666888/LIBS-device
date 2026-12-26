@@ -2,7 +2,8 @@ import { Window } from 'happy-dom';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import {renderMap} from '../dist/fault-map.js';
+import { renderMap } from '../dist/fault-map.js';
+import { localReply } from '../dist/evidence.js';
 const win = new Window({ url: 'http://127.0.0.1:8792/' });
 const { document, localStorage } = win;
 Object.assign(globalThis, { window: win, location: win.location, document, localStorage });
@@ -112,6 +113,15 @@ globalThis.fetch = async (path, opts) => {
       };
       break;
     case 'ask':
+      if (body.question === '柜温多少？') {
+        data = {
+          mode: 'reading',
+          frame_id: 'demo:' + body.start,
+          paragraphs: [{ text: '柜内温度 24 ℃。', cites: ['air_conditioner'] }],
+          sources: { air_conditioner: '{"temperature_c":24}' },
+        };
+        break;
+      }
       data = {
         frame_id: 'demo:' + body.start,
         fallback: true,
@@ -188,6 +198,9 @@ test('对话固定观测、证据选择、可复用工具、现场记录与换�
     assert.deepEqual(asks()[0].previous_questions, []);
     assert.deepEqual(asks()[0].evidence_ids, ['fault:O02']);
     assert.equal(document.querySelectorAll('.candidate').length, 3);
+    assert.ok(!document.querySelector('.candidate').closest('.more').open);
+    assert.ok(!document.querySelector('.turn .evidence').open);
+    assert.doesNotMatch(document.querySelector('.response').textContent, /COM98|fault:|workspace|\{"/);
     assert.match(document.body.textContent, /45%/);
     latest = t + 1800;
     await refresh();
@@ -229,6 +242,14 @@ test('对话固定观测、证据选择、可复用工具、现场记录与换�
     click('session:' + session.id);
     await tick();
     assert.match(document.body.textContent, /物理触发/);
+    click('new');
+    input('question', '柜温多少？');
+    click('send');
+    await tick();
+    assert.equal(document.querySelector('.response').textContent, '柜内温度 24 ℃。');
+    assert.equal(document.querySelector('.turn .call'), null);
+    assert.equal(document.querySelector('.turn .candidate'), null);
+    assert.equal(document.querySelector('.turn .evidence').open, false);
     click('page:settings');
     await tick();
     input('key', 'dummy');
@@ -241,22 +262,46 @@ test('对话固定观测、证据选择、可复用工具、现场记录与换�
   }
 });
 
-test('离线图谱从资料台账逐项核对每条关系的来源，假设不冒充确诊',()=>{
- const w=new Window();const root=w.document.createElement('main');
- const text=readFileSync(new URL('../dist/fault-atlas.html',import.meta.url),'utf8');
- const match=text.match(/renderMap\(document.getElementById\('atlas'\),(\{.*\}),undefined,/);
- const data=JSON.parse(match[1]);
- renderMap(root,data,undefined,'','humidity');
- assert.match(root.textContent,/10047/);assert.match(root.textContent,/待证假设/);
- assert.match(root.textContent,/IEC 62740/);
- let paths=0;
- for(const link of data.routes){
- root.querySelector(`[data-map="route:${link.id}"]`).click();
- for(const id of link.locations){
-  root.querySelector(`[data-map="loc:${id}"]`).click();
-  const detail=root.querySelector('.fm-proof');assert.ok(detail.textContent.includes(data.provenance.locations[id].boundary),id);
-  assert.ok(detail.querySelector('a[href^="https://"]'));paths++;
- }
- }
- assert.equal(paths,106);return w.happyDOM.close();
+test('离线图谱从资料台账逐项核对每条关系的来源，假设不冒充确诊', () => {
+  const w = new Window();
+  const root = w.document.createElement('main');
+  const text = readFileSync(new URL('../dist/fault-atlas.html', import.meta.url), 'utf8');
+  const match = text.match(/renderMap\(document.getElementById\('atlas'\),(\{.*\}),undefined,/);
+  const data = JSON.parse(match[1]);
+  renderMap(root, data, undefined, '', 'humidity');
+  assert.match(root.textContent, /10047/);
+  assert.match(root.textContent, /待证假设/);
+  assert.match(root.textContent, /IEC 62740/);
+  let paths = 0;
+  for (const link of data.routes) {
+    root.querySelector(`[data-map="route:${link.id}"]`).click();
+    for (const id of link.locations) {
+      root.querySelector(`[data-map="loc:${id}"]`).click();
+      const detail = root.querySelector('.fm-proof');
+      assert.ok(detail.textContent.includes(data.provenance.locations[id].boundary), id);
+      assert.ok(detail.querySelector('a[href^="https://"]'));
+      paths++;
+    }
+  }
+  assert.equal(paths, 106);
+  return w.happyDOM.close();
+});
+
+test('本地简答只说所问读数，空闲不推断弱光，激光器温度不能用柜温代替', () => {
+  const sample = {
+    at: t,
+    diagnostics: {
+      air_conditioner: { temperature_c: 23.1, humidity_percent: 0 },
+      intensity: { state: 'idle' },
+      laser: { overtemperature: false },
+    },
+  };
+  const ctx = { records: [{ id: 'air_conditioner' }, { id: 'laser' }, { id: 'intensity' }] };
+  const local = (q) =>
+    localReply(q, ctx, sample, { summary: '独立异常记录' }, { text: '无关全机列表', refs: [] });
+  assert.equal(local('柜温多少？').text, '柜内温度 23.1 ℃。');
+  assert.doesNotMatch(local('激光器温度是多少？').text, /23.1/);
+  assert.match(local('现在光谱强度弱吗？').text, /无法判断/);
+  assert.match(local('湿度为什么一直是零？').text, /面板/);
+  assert.doesNotMatch(local('湿度为什么一直是零？').text, /整机|列表|独立异常记录/);
 });

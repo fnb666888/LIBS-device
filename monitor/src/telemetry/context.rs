@@ -107,7 +107,7 @@ fn observations(e: &Entry) -> (Vec<Value>, Vec<Value>) {
     let mut humidity = Vec::new();
     for sample in &e.frame.samples {
         if !sample.errors.is_empty() {
-            events.push(json!({"at":sample.at,"errors":clean(&json!(sample.errors)),"gate":sample.status["gate"]["state"],"parameters_ready":sample.settings["readiness"]["ready"],"stream_index":sample.stream["frame_index"],"shots_failed":sample.measurement["shots_failed"],"intensity":sample.diagnostics["intensity"]["state"]}));
+            events.push(json!({"at":sample.at,"local":local_time(sample.at),"errors":clean(&json!(sample.errors)),"gate":sample.status["gate"]["state"],"parameters_ready":sample.settings["readiness"]["ready"],"stream_index":sample.stream["frame_index"],"shots_failed":sample.measurement["shots_failed"],"intensity":sample.diagnostics["intensity"]["state"]}));
         }
         if let Some(n) = sample.diagnostics["air_conditioner"]["humidity_percent"].as_f64() {
             humidity.push(n);
@@ -128,6 +128,10 @@ pub(super) async fn library() -> Json<Value> {
 pub(super) fn lookup_fault(id: &str) -> Option<String> {
     let code = id.strip_prefix("fault:")?;
     FAULTS.iter().find(|f| f["id"] == code).map(candidate_text)
+}
+
+pub(super) fn reading_source(v: &Value) -> String {
+    clean(v).to_string()
 }
 
 fn clean(v: &Value) -> Value {
@@ -366,6 +370,16 @@ impl Context {
     }
 }
 
+fn local_time(sec: i64) -> String {
+    jiff::Timestamp::from_second(sec)
+        .map(|t| {
+            t.to_zoned(jiff::tz::TimeZone::system())
+                .strftime("%Y-%m-%d %H:%M")
+                .to_string()
+        })
+        .unwrap_or_default()
+}
+
 pub(super) fn build(w: &Watch, e: &Entry, q: &str) -> Context {
     let r = &e.report;
     let s = &r.latest;
@@ -373,12 +387,10 @@ pub(super) fn build(w: &Watch, e: &Entry, q: &str) -> Context {
         (
             "window".into(),
             format!(
-                "{} UTC起点={} 结束={} 末次={} 接收={}。{}",
-                r.id,
-                r.start,
-                r.start + PERIOD,
-                s.at,
-                e.received,
+                "所选时段 {} 至 {}，末次采样 {}。{}",
+                local_time(r.start),
+                local_time(r.start + PERIOD),
+                local_time(s.at),
                 r.summary
             ),
         ),
@@ -456,6 +468,18 @@ pub(super) fn build(w: &Watch, e: &Entry, q: &str) -> Context {
     groups.sort_by_key(|v| (v["recovered"] == true, v["confirmed"] != true));
     for (key, i) in &r.issues {
         let mut issue = clean(&json!(i));
+        if let Some(at) = issue["last"].as_i64() {
+            issue["last_local"] = json!(local_time(at));
+            issue["phase"] = json!(if issue["recovered"] == true {
+                "已恢复"
+            } else if at < r.start {
+                "此前遗留，本时段未再次命中，尚未证实恢复"
+            } else if issue["kind"] == "unknown" {
+                "数据不足，不能确认硬件故障"
+            } else {
+                "本时段命中"
+            });
+        }
         if let Some(g) = groups.iter().find(|g| g["issue"] == *key) {
             issue["candidates"] = g["options"].clone();
         }

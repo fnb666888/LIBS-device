@@ -8,6 +8,7 @@ import {
   value,
   tools,
   runTool,
+  localReply,
   intent,
   type Answer,
   type Context,
@@ -31,6 +32,9 @@ type Turn = {
   result?: Output;
   groups?: Issue[];
   from: string;
+  detailed?: boolean;
+  showChecks?: boolean;
+  reason?: string;
   faults?: Fault[];
 };
 type Session = { id: string; start: number; title: string; turns: Turn[]; pins: string[]; ticket?: string };
@@ -341,12 +345,96 @@ class Workspace {
   group(g: Issue) {
     return `<article class="issue"><div class="line"><b>${h(g.title)}</b><small>${g.recovered ? '已恢复' : g.confirmed ? '已确认现象' : '待核实'} · ${time(g.at)}</small></div><details><summary>查看依据</summary><pre>${h(readable(g.basis ?? ''))}</pre></details><small>Top 3 核查位置 · ${g.source === 'model' ? '模型排序' : '本地规则'}</small>${ranked(g.top3)}</article>`;
   }
+  turnBody(m: Turn, i: number) {
+    const paragraphs = [
+      ...new Set(
+        m.answer
+          .split(/\n\n+/)
+          .map((x) => x.trim())
+          .filter(Boolean),
+      ),
+    ];
+    if (!m.detailed && !m.showChecks && paragraphs.length && paragraphs[0].length > 95) {
+      const end = paragraphs[0].search(/[。！？]/);
+      if (end > 0 && end + 1 < paragraphs[0].length)
+        paragraphs.splice(0, 1, paragraphs[0].slice(0, end + 1), paragraphs[0].slice(end + 1).trim());
+    }
+    const brief = !m.detailed && !m.showChecks && paragraphs.length > 1;
+    const main = brief ? paragraphs[0] : paragraphs.join('\n\n');
+    const extra = brief
+      ? `<details class="more"><summary>展开说明</summary><p>${h(paragraphs.slice(1).join('\n\n'))}</p></details>`
+      : '';
+    const result = m.result;
+    const tool =
+      result && m.tool && (!m.answer || result.series)
+        ? `<details class="call" ${!m.answer ? 'open' : ''}><summary>${icon(m.tool)} ${h(tools[m.tool].name)} ${icon('down')}</summary>${m.answer.includes(result.text) ? '' : `<p>${h(result.text)}</p>`}${graph(result.series, this.current!.start)}</details>`
+        : '';
+    const candidates = m.groups?.length
+      ? m.groups.map((g) => this.group(g)).join('')
+      : m.faults?.length
+        ? ranked(m.faults)
+        : '';
+    const checks = candidates
+      ? `<details class="more" ${m.showChecks ? 'open' : ''}><summary>${m.groups?.length ? '查看异常与核查位置' : '查看可能原因和核查方法'}</summary>${candidates}</details>`
+      : '';
+    const evidence =
+      m.refs.length || m.reason
+        ? `<details class="more evidence"><summary>查看依据${m.refs.length ? ' · ' + m.refs.length : ''}</summary>${this.refs(m.refs, i)}${m.reason ? `<small>${h(m.reason)}</small>` : ''}</details>`
+        : '';
+    return `${main ? `<p class="response">${h(main)}</p>` : ''}${extra}${tool}${checks}${evidence}`;
+  }
+  reviewBody(a: Answer) {
+    if (!a.paragraphs?.length) return '';
+    const detail = a.paragraphs.map((p) => `<p>${h(p.text)}</p>${this.refs(p.cites)}`).join('');
+    if (!a.style) return `<details class="more"><summary>查看历史模型复核</summary>${detail}</details>`;
+    const report = this.status?.report;
+    const missing = report?.issues['intensity.INCOMPLETE'];
+    const quiet =
+      report?.state === 'pending' &&
+      missing &&
+      !missing.recovered &&
+      Object.entries(report.issues).every(([key, i]) => key === 'intensity.INCOMPLETE' || i.recovered);
+    if (quiet && report.latest.diagnostics?.intensity?.state === 'idle' && !this.live) {
+      const entries = this.ctx?.events ?? [];
+      const recovered = report.issues['ipc.SOURCE']?.recovered;
+      const failures =
+        recovered && entries.length
+          ? `${entries.map((e) => time(e.at)).join('、')} 业务接口读取失败，随后已恢复。`
+          : '';
+      return `<div class="entry"><span class="avatar">${icon('watch')}</span><div><div class="by">值守摘要</div><p>${h(failures)}末次采样没有新光谱，暂时无法判断强度。</p><details class="more"><summary>查看模型复核与依据</summary>${detail}</details></div></div>`;
+    }
+    const first = a.paragraphs[0];
+    return `<div class="entry"><span class="avatar purple">S2</span><div><div class="by">模型复核</div><p>${h(first.text)}</p><details class="more"><summary>查看依据与补充说明</summary>${this.refs(first.cites)}${a.paragraphs
+      .slice(1)
+      .map((p) => `<p>${h(p.text)}</p>${this.refs(p.cites)}`)
+      .join('')}</details></div></div>`;
+  }
+  watchIssues(groups: Issue[], other: [string, { title: string; detail: string; recovered: boolean }][]) {
+    const important = groups.filter((g) => !g.recovered);
+    const archived = groups.filter((g) => g.recovered);
+    const secondary = [
+      ...archived.map((g) => this.group(g)),
+      ...other.map(
+        ([key, x]) =>
+          `<article class="issue"><b>${h(key === 'intensity.INCOMPLETE' ? '光谱强度数据不足' : x.title)}</b> · ${x.recovered ? '已恢复' : '待核查'}<p>${h(x.detail)}</p></article>`,
+      ),
+    ];
+    return (
+      important.map((g) => this.group(g)).join('') +
+      (secondary.length
+        ? `<details class="more timeline"><summary>${icon('history')} 已恢复与数据不足记录 · ${secondary.length}${icon('down')}</summary>${secondary.join('')}</details>`
+        : '')
+    );
+  }
   content() {
     const feed = el('feed');
     const s = this.status,
       r = s?.report,
       v = this.sample;
     const anchor = feed.scrollTop;
+    const expanded = Array.from(feed.querySelectorAll<HTMLDetailsElement>('details[open]')).map(
+      (x) => x.querySelector('summary')?.textContent,
+    );
     if (this.page === 'watch') {
       const groups = this.groups;
       const good = r?.state === 'normal' && !this.live && s?.link.state !== 'overdue';
@@ -366,15 +454,20 @@ class Workspace {
               ? '已收到接入预览'
               : good
                 ? '监测项未见异常'
-                : r.summary.split('。')[0];
+                : r.state === 'pending' &&
+                    r.issues['intensity.INCOMPLETE'] &&
+                    !r.issues['intensity.INCOMPLETE'].recovered &&
+                    Object.values(r.issues).filter((i) => !i.recovered).length === 1
+                  ? '光谱强度待复核'
+                  : r.summary.split('。')[0];
       const hist = this.ctx?.records.find((x) => x.id === 'history');
       const entries: { start: number; missing?: boolean; samples: number; issues: string[] }[] = hist
         ? JSON.parse(hist.text)
         : [];
       feed.innerHTML = `<div class="watch"><div class="period"><i></i>${this.selected ? '历史回看' : '最近一次观测'}  ·  ${span(this.stamp)}<i></i></div><article class="decision ${good ? '' : 'warn'}"><div class="line"><span class="badge">${icon(good ? 'ok' : 'watch')}</span><div><small>整机值守</small><h2>${h(summary)}</h2></div></div><div class="decision-meta"><span>已收快照 <b>${r?.samples ?? 0} / 30</b></span><span>异常记录 <b>${Object.keys(r?.issues ?? {}).length}</b></span><span>${this.selected ? '时段末次' : '最近'}强度 <b>${h(lightText(light))}</b></span></div></article>
- ${this.live ? `<small class="liveLabel">实时心跳 · ${time(this.host?.at, true)} · 当前告警与归档分开</small>${this.group(this.live)}` : ''}${groups.map((g) => this.group(g)).join('')}${other.map(([, i]) => `<article class="issue"><b>${h(i.title)}</b> · ${i.recovered ? '已恢复' : '待核查'}<p>${h(i.detail)}</p></article>`).join('')}
- ${r ? `<div class="entry"><span class="avatar">${icon('watch')}</span><div><div class="by">值守 <time>${time(v?.at)}</time></div><p>${s?.preview ? '首条预览尚未归档。' : `已核对 ${r.samples} 条快照。`} ${v?.status?.gate?.allowed === true ? '测量门禁已放行' : v?.status?.gate?.allowed === false ? '测量条件未满足' : '门禁状态未知'}，${v?.measurement?.running === false ? '未在采集' : v?.measurement?.running === true ? '正在采集' : '采集状态未知'}。${v?.diagnostics?.air_conditioner?.temperature_c != null ? `柜内温度 ${value(v.diagnostics.air_conditioner.temperature_c, ' ℃')}。` : ''}</p>${this.refs(['gate', 'measurement', 'air_conditioner'])}</div></div>` : ''}
- ${s?.cloud?.paragraphs ? `<div class="entry"><span class="avatar purple">S2</span><div><div class="by">模型复核</div>${s.cloud.paragraphs.map((p) => `<p>${h(p.text)}</p>${this.refs(p.cites)}`).join('')}</div></div>` : ''}
+ ${this.live ? `<small class="liveLabel">实时心跳 · ${time(this.host?.at, true)} · 当前告警与归档分开</small>${this.group(this.live)}` : ''}${this.watchIssues(groups, other)}
+ ${r && !s?.cloud?.style ? `<div class="entry"><span class="avatar">${icon('watch')}</span><div><div class="by">值守 <time>${time(v?.at)}</time></div><p>${s?.preview ? '首条预览尚未归档。' : `已核对 ${r.samples} 条快照。`} ${v?.status?.gate?.allowed === true ? '测量门禁已放行' : v?.status?.gate?.allowed === false ? '测量条件未满足' : '门禁状态未知'}，${v?.measurement?.running === false ? '未在采集' : v?.measurement?.running === true ? '正在采集' : '采集状态未知'}。${v?.diagnostics?.air_conditioner?.temperature_c != null ? `柜内温度 ${value(v.diagnostics.air_conditioner.temperature_c, ' ℃')}。` : ''}</p>${this.refs(['gate', 'measurement', 'air_conditioner'])}</div></div>` : ''}
+ ${s?.cloud ? this.reviewBody(s.cloud) : ''}
  ${this.cases
    .filter((c) => c.start === this.stamp)
    .map((c) => btn('case:' + c.id, `${c.id} · ${c.title} · ${states[c.state]}`, 'cases', 'entryLink'))
@@ -383,9 +476,12 @@ class Workspace {
  ${this.ctx?.signals?.some((s) => s.route === 'humidity') ? `<div class="fm-watch">${btn('map:humidity', '湿度读数持续为零 · 查看核查路径', 'next', 'small')}</div>` : ''}
  <div class="actions">${btn('map', '故障图谱', 'context')}${btn('open-case', '建立调查', 'add')}${s?.cloud_enabled ? btn('review', this.modelBusy ? '复核中…' : '模型复核', 'watch') : btn('page:settings', '设置模型', 'settings')}</div>
  ${this.stamp ? `<div class="quick"><small>继续查证</small><div>${btn('tool:trigger', '触发链路', 'trigger')}${btn('tool:trend', '参数趋势', 'trend')}${btn('tool:history', '历史对比', 'history')}</div></div>` : ''}</div>`;
+      for (const d of feed.querySelectorAll<HTMLDetailsElement>('details')) {
+        if (expanded.includes(d.querySelector('summary')?.textContent)) d.open = true;
+      }
       feed.scrollTop = anchor;
     } else if (this.page === 'chat') {
-      feed.innerHTML = `<div class="conversation">${this.current?.turns.length ? this.current.turns.map((m, i) => `<div class="turn"><div class="user">${h(m.q)}</div><div class="entry"><span class="avatar purple">${icon('watch')}</span><div><div class="by">${h(m.from)} <time>${span(this.current?.start)}</time></div>${m.result ? `<details class="call" ${m.answer && !m.result.series ? '' : 'open'}><summary>${icon(m.tool!)} ${h(tools[m.tool!].name)} ${icon('down')}</summary>${m.answer.includes(m.result.text) ? '' : `<p>${h(m.result.text)}</p>`}${graph(m.result.series, this.current!.start)}</details>` : ''}<p>${h(m.answer)}</p>${m.faults?.length ? `<small>相关排查假设 · 尚未确诊</small>${ranked(m.faults)}` : ''}${m.groups?.map((g) => this.group(g)).join('') ?? ''}${this.refs(m.refs, i)}</div></div></div>`).join('') : `<div class="welcome">${logo}<h2>要查证什么问题？</h2><p>${span(this.stamp)} · ${h(this.station)}</p>${['这段时间整机状态如何？', '光谱强度偏弱，应该先查哪里？', '帮我核对触发、采集和停机记录'].map((q, i) => btn('ask:' + q, q, ['read', 'light', 'trigger'][i])).join('')}</div>`}${this.busy ? '<div class="waiting">正在核对本帧与历史记录…</div>' : ''}${this.current?.turns.length ? `<div class="actions">${btn('open-case', '转为调查工单', 'cases')}${btn('export-chat', '导出会话', 'export')}</div>` : ''}</div>`;
+      feed.innerHTML = `<div class="conversation">${this.current?.turns.length ? this.current.turns.map((m, i) => `<div class="turn"><div class="user">${h(m.q)}</div><div class="entry"><span class="avatar purple">${icon('watch')}</span><div><div class="by">${h(m.from)} <time>${span(this.current?.start)}</time></div>${this.turnBody(m, i)}</div></div></div>`).join('') : `<div class="welcome">${logo}<h2>要查证什么问题？</h2><p>${span(this.stamp)} · ${h(this.station)}</p>${['这段时间整机状态如何？', '光谱强度偏弱，应该先查哪里？', '帮我核对触发、采集和停机记录'].map((q, i) => btn('ask:' + q, q, ['read', 'light', 'trigger'][i])).join('')}</div>`}${this.busy ? '<div class="waiting">正在核对本帧与历史记录…</div>' : ''}${this.current?.turns.length ? `<div class="actions">${btn('open-case', '转为调查工单', 'cases')}${btn('export-chat', '导出会话', 'export')}</div>` : ''}</div>`;
       feed.scrollTop = feed.scrollHeight;
     } else if (this.page === 'cases') {
       const c = this.cases.find((x) => x.id === this.caseId);
@@ -473,7 +569,14 @@ class Workspace {
     const pins = [...this.pins];
     const kind = tool ?? intent(q);
     const result = kind ? runTool(kind, ctx, s) : undefined;
-    const turn: Turn = { q, answer: '', refs: result?.refs ?? [], from: '本地工具', tool: kind, result };
+    const turn: Turn = {
+      q,
+      answer: '',
+      refs: tool ? (result?.refs ?? []) : [],
+      from: tool ? '本地工具' : '正在核对',
+      tool: kind,
+      result: tool ? result : undefined,
+    };
     session.turns.push(turn);
     if (el('question')) el<HTMLTextAreaElement>('question').value = '';
     this.draw();
@@ -487,35 +590,25 @@ class Workspace {
           evidence_ids: pins.length ? pins : undefined,
         });
         if (a.frame_id !== ctx.frame_id) throw Error('回答未对应本帧');
+        turn.detailed = a.detailed;
+        turn.showChecks = a.show_checks;
         if (a.fallback) {
-          if (turn.result && !turn.result.series) turn.result = undefined;
           turn.from = '本地诊断';
-          turn.faults = a.related?.slice(0, 3);
-          const extra = pins
-            .map((id) => {
-              const f = this.library.find((x) => 'fault:' + x.id === id);
-              if (f) return `${f.location}：${f.check}`;
-              const r = ctx.records.find((r) => r.id === id);
-              return r ? `${title(id)}：${r.text.slice(0, 400)}` : '';
-            })
-            .filter(Boolean);
-          turn.answer = [
-            a.reason !== '模型分析未启用' ? `模型未完成：${a.reason}` : '',
-            result?.text ?? a.summary,
-            ...extra,
-          ]
-            .filter(Boolean)
-            .join('\n\n');
-          turn.refs = [
-            ...new Set([...turn.refs, ...pins, ...(turn.faults ?? []).map((f) => 'fault:' + f.id)]),
-          ];
-          if (!result) turn.refs.push('window');
+          const followup = /^(那|它|为什么|还需|怎么|这个|具体|为何|为啥)/.test(q) && !kind && prev.length;
+          const localQuestion = followup ? prev[prev.length - 1].q + ' ' + q : q;
+          const reply = localReply(localQuestion, ctx, s, a, result);
+          turn.answer = reply.text;
+          turn.reason = a.reason !== '模型分析未启用' ? a.reason : undefined;
+          turn.refs = [...new Set([...reply.refs, ...pins])];
+          if (!a.investigations?.length) turn.faults = a.related?.slice(0, 3);
         } else {
-          turn.from = a.model || 'S2';
+          turn.from = a.mode === 'reading' ? `设备读数 · ${time(a.sample_at)}` : a.model || 'S2';
           turn.answer = a.paragraphs?.map((p) => p.text).join('\n\n') ?? '';
           turn.refs = [...new Set(a.paragraphs?.flatMap((p) => p.cites) ?? [])];
           turn.sources = a.sources;
         }
+        if (result?.series?.length && a.mode !== 'reading') turn.result = result;
+        if (a.link?.state === 'overdue' && a.link.latest_start === t) turn.from += ' · 回传逾期，仅供回看';
         turn.groups = a.investigations;
       }
     } catch (e) {

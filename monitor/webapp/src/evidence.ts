@@ -58,6 +58,12 @@ export type Context = {
   related?: Fault[];
 };
 export type Answer = {
+  sample_at?: number;
+  link?: { state: string; latest_start?: number };
+  mode?: string;
+  style?: string;
+  show_checks?: boolean;
+  detailed?: boolean;
   frame_id: string;
   model?: string;
   fallback?: boolean;
@@ -368,4 +374,129 @@ export function intent(q: string): Tool | undefined {
   if (/趋势|变化|最高|最低|波动|范围/.test(q)) return 'trend';
   if (/整机|状态|温度|湿度|光谱|距离|测距|激光|电机|变频|端口|串口|空调|工控|蜂鸣|三色灯|COM\d+/i.test(q))
     return 'read';
+}
+
+// Keep tool listings in the toolbox. Chat gives the requested reading or a short next check.
+export function localReply(q: string, ctx: Context, s: Sample, a: Answer, output?: Output): Output {
+  const d = s.diagnostics,
+    air = d?.air_conditioner,
+    laser = d?.laser,
+    drive = d?.motor;
+  const reply = (text: string, ...refs: string[]) => ({
+    text,
+    refs: refs.filter((k) => ctx.records.some((r) => r.id === k)),
+  });
+  if (/历史|上个时段|前六|上一帧/.test(q) && output) return output;
+  const diagnostic =
+    /为何|为什么|为啥|怎么|排查|原因|故障|异常|出错|不对|不准|坏了|有问题|应该|核实|检查/.test(q);
+  const overview = /整机|所有设备|全部设备|全机/.test(q);
+  if (!overview && /湿度|温湿度/.test(q)) {
+    const raw = air?.humidity_percent;
+    const temp = /温湿度|温度|柜温/.test(q) ? `柜温 ${value(air?.temperature_c, ' ℃')}。` : '';
+    if (raw == null || air?.parameters_error) return reply(temp + '没有可用的湿度读数。', 'air_conditioner');
+    if (raw === 0) {
+      const fact = ctx.signals?.some((x) => x.route === 'humidity')
+        ? '这个时段的湿度读数都是 0。'
+        : '末次湿度读数为 0。';
+      const alarm = Array.isArray(air?.alarms) && air.alarms.includes('humidity_sensor_fault');
+      return reply(
+        temp +
+          fact +
+          (alarm
+            ? '空调报告了湿度探头故障，请核对探头和接线。'
+            : diagnostic
+              ? '还不能确定探头损坏。先看空调面板：面板也为零就核对探头和配置，面板有读数就查通信映射。'
+              : '实际湿度待核实。'),
+        'air_conditioner',
+        'quality:humidity',
+        'kb:route:humidity',
+      );
+    }
+    return reply(temp + `湿度读数为 ${value(raw, '% RH')}。`, 'air_conditioner');
+  }
+  if (!overview && /激光.*温度|温度.*激光/.test(q))
+    return reply(`没有激光器内部温度读数。过温告警：${value(laser?.overtemperature)}。`, 'laser');
+  if (!overview && /柜温|柜内温度|空调温度|机柜温度|^温度/.test(q)) {
+    if (output && /最高|最低|趋势|波动|变化/.test(q))
+      return reply(
+        output.text.split('\n').find((x) => x.startsWith('柜温')) ?? '此时段没有柜温样本。',
+        'trend:air_conditioner.temperature_c',
+      );
+    return reply(
+      air?.temperature_c == null || air?.parameters_error
+        ? '没有可用的柜温读数。'
+        : `柜内温度 ${value(air.temperature_c, ' ℃')}。`,
+      'air_conditioner',
+    );
+  }
+  if (!overview && /弱光|光谱弱|强度|信号弱/.test(q)) {
+    const x = d?.intensity;
+    const hasAlarm = x?.alarm || x?.opened || x?.state === 'weak';
+    const sentence = hasAlarm
+      ? '记录到弱光告警。'
+      : output?.series?.length
+        ? `本时段最低相对强度为 ${value(Math.min(...output.series.map((p) => p[1])), '%')}。`
+        : x?.state === 'idle'
+          ? '末次采样没有新光谱，无法判断是否弱光。'
+          : x?.state === 'measured'
+            ? `末次相对强度为 ${value(x.min_ratio_pct, '%')}。`
+            : '没有足够的可比光谱，暂时无法判断强度。';
+    return reply(
+      sentence + (diagnostic ? '先核对样品和采集参数是否一致，再检查收光窗口。' : ''),
+      'intensity',
+      'trend:intensity.min_ratio_pct',
+      'measurement',
+    );
+  }
+  if (!overview && /触发|布防/.test(q))
+    return reply(
+      `已采集 ${value(s.measurement?.shots_captured, ' 次')}，失败 ${value(s.measurement?.shots_failed, ' 次')}。仅凭这些记录无法确认外触发波形。`,
+      'measurement',
+      'gate',
+      'kb:sequence',
+    );
+  if (!overview && /变频|大电机|电机|移位/.test(q)) {
+    const stopped = drive?.stopped === true && drive?.frequency_hz === 0;
+    const normal = stopped && drive?.fault_code === 0 && drive?.jog_requested === false;
+    return reply(
+      `变频器给定 ${value(drive?.reference_hz, ' Hz')}，输出 ${value(drive?.frequency_hz, ' Hz')}。` +
+        (normal ? '检测头已停稳，未收到点动请求。' : `故障码：${value(drive?.fault_code)}。`),
+      'motor',
+    );
+  }
+  const device = devices(s).find((x) =>
+    x.name === '柜内环境'
+      ? q.includes('空调')
+      : q.includes(x.name.slice(0, 2)) ||
+        (x.port.startsWith('COM') &&
+          q
+            .toUpperCase()
+            .match(/COM\d+/g)
+            ?.includes(x.port.toUpperCase())),
+  );
+  if (!overview && device)
+    return reply(`${device.name}（${device.port}）：${device.text}。`, 'health', device.id);
+  if (/强度|采集|故障|整机|异常|状态|有什么问题|正常吗/.test(q)) {
+    const active =
+      ctx.signals?.filter((x) => x.kind !== 'quality' && x.kind !== 'unknown' && !x.recovered) ?? [];
+    if (active.length)
+      return reply(
+        active
+          .map((x) => ctx.investigations.find((g) => g.issue === x.key)?.title ?? x.detail)
+          .slice(0, 3)
+          .join('；') + '。',
+        'window',
+        ...active.map((x) => 'issue:' + x.key),
+      );
+    if (
+      ctx.signals?.some((x) => x.key === 'intensity.INCOMPLETE' && !x.recovered) &&
+      d?.intensity?.state === 'idle'
+    )
+      return reply('没有新光谱，之前缺失的强度数据仍待复核。', 'window', 'intensity');
+    return reply((a.summary?.split('。')[0] ?? '没有可供判断的状态记录') + '。', 'window');
+  }
+  if (output) return output;
+  if (a.related?.length && diagnostic)
+    return reply('可先核对' + a.related[0].location + '。' + a.related[0].check, 'fault:' + a.related[0].id);
+  return reply('本地记录无法直接回答这个问题。请指定要查的设备或参数。');
 }

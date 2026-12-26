@@ -192,6 +192,9 @@ model="local-test-double"
         call('/v1/frames',packet,key=upload,mime='application/xml',expected=415)
         assert call('/v1/frames/'+str(t)) == f
         call('/v1/ask',{'start':t,'question':'核对','evidence_ids':['does-not-exist']},expected=400)
+        reading=call('/v1/ask',{'start':t,'question':'柜温多少？'})
+        assert reading['mode']=='reading' and reading['paragraphs']==[{'text':'柜内温度 26.5 ℃。','cites':['air_conditioner']}]
+        assert len(prompts)==1 and reading['investigations']==[]
         ask = call('/v1/ask', {'start':t,'question':'柜内温度是多少？','evidence_ids':['air_conditioner','fault:O02']})
         assert 'fault:O02' in prompts[1]['question'] and any(r['id']=='fault:O02' for r in prompts[1]['records'])
         call('/',expected=404)
@@ -200,12 +203,13 @@ model="local-test-double"
         context=call(f'/v1/context?start={t}')
         assert len(call('/v1/knowledge')['faults'])>=60
         assert context['investigations'][0]['top3'][0]['id']=='M01'
-        assert ask['investigations'][0]['source']=='model'
-        assert [x['id'] for x in ask['investigations'][0]['top3']]==['M01','M08','M07']
+        assert ask['investigations']==[] and 'issue:vfd.VFD_FAULT' not in str(prompts[1]['records'])
+        assert state['cloud']['investigations'][0]['source']=='model'
+        assert [x['id'] for x in state['cloud']['investigations'][0]['top3']]==['M01','M08','M07']
         call('/v1/context',key=upload,expected=401)
         call('/v1/context?start=1',expected=404)
         assert call('/v1/analysis',{'start':t})['frame_id']==state['report']['id']
-        for prompt in prompts:
+        for prompt in (prompts[0],prompts[2]):
             rows={r['id']:r['text'] for r in prompt['records']}
             assert 'interlock_1/2=true' in rows['kb:laser']
             assert 'SU300' in rows['kb:motor'] and '布防' in rows['kb:sequence']
@@ -221,11 +225,16 @@ model="local-test-double"
         assert call('/v1/cases')['items']==[]
         call('/v1/model-provider',key=viewer,expected=404)
         assert json.loads(ask['sources']['air_conditioner'])['temperature_c']==26.5
-        assert '柜内温度 26.5' in prompts[1]['question']
-        failure=call('/v1/ask',{'start':t,'question':'模拟中断：光谱弱光'})
+        assert '柜内温度 26.5' not in prompts[1]['question']
+        follow=call('/v1/ask',{'start':t,'question':'那为什么是零？','previous_questions':['湿度是多少？'],'previous_answers':['湿度读数为零。']})
+        assert '湿度是多少' in prompts[-1]['question'] and '湿度读数为零' in prompts[-1]['question']
+        assert follow['investigations']==[] and follow['frame_id']==reading['frame_id']
+        mixed=call('/v1/ask',{'start':t,'question':'柜温和电机输出频率有什么关系？'})
+        assert {'motor','air_conditioner'}<={r['id'] for r in prompts[-1]['records']}
+        failure=call('/v1/ask',{'start':t,'question':'模拟中断：光谱弱光怎么排查？'})
         assert len(failure['related'])>=3 and failure['related'][0]['id'].startswith('O')
         assert failure['fallback'] and failure['summary']==state['report']['summary']
-        assert any(row['id']=='issue:vfd.VFD_FAULT' for row in prompts[1]['records'])
+        assert any(row['id']=='issue:vfd.VFD_FAULT' for row in prompts[0]['records'])
         stop(server)
         server = start('telemetry-watch')
         assert until(lambda: call('/v1/status'))['report']==state['report']

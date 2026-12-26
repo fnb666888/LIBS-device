@@ -413,7 +413,8 @@
               }
             }
           }
-        }
+        },
+        "description": "普通读数优先从所选时段末次有效字段直接回答（mode=reading，sample_at 为采样时间，不回填历史值）。分析问题返回带引用的 paragraphs，show_checks 与 detailed 决定是否展开检查项和说明。非本问题的工单和排查列表不作为默认正文。"
       }
     },
     "/v1/analysis": {

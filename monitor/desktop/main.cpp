@@ -431,16 +431,17 @@ class Desk : public QWidget {
                     return;
                 QString text = paragraphs(a);
                 if (a["fallback"].toBool()) {
-                    text = "本地检索  ·  " + val(a["reason"]) + "\n" + val(a["summary"]) + "\n" +
-                           localFacts(q);
-                    if (!a["related"].toArray().isEmpty())
-                        text += "\n\n相关检查项（非现场结论）\n" + ranked(a["related"].toArray());
+                    text = localFacts(q);
+                    if (text.trimmed().isEmpty()) text = val(a["summary"]);
                 }
-                for (V v : a["investigations"].toArray()) {
-                    J g = v.toObject();
-                    text += "\n\n" + val(g["title"]) + (g["recovered"].toBool() ? "  ·  已恢复" : "") +
-                            "  /  " + (g["source"] == "model" ? "模型排序" : "规则排序") + "\n" +
-                            ranked(g["top3"].toArray());
+                if (a["show_checks"].toBool()) {
+                    if (a["investigations"].toArray().isEmpty() && !a["related"].toArray().isEmpty())
+                        text += "\n\n可能的核查位置\n" + ranked(a["related"].toArray());
+                    for (V v : a["investigations"].toArray()) {
+                        J g = v.toObject();
+                        text += "\n\n" + val(g["title"]) + (g["recovered"].toBool() ? "  ·  已恢复" : "") +
+                                "\n" + ranked(g["top3"].toArray());
+                    }
                 }
                 chat->appendPlainText("\n" + text);
                 questions.append(q);
