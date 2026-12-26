@@ -1,0 +1,196 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 1960" width="1240" height="1960" role="img" aria-labelledby="title desc">
+  <title id="title">LIBS 双传送带巡回检测业务流程图</title>
+  <desc id="desc">依据操作方描述绘制的待审业务方案。移位前核实关闸与停机，移动全程激光关闭，停稳后重新判矿。单轮暂按累计采集 15 分钟讨论，独立于换带计时。</desc>
+  <style>text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}</style>
+  <g id="paper">
+    <rect stroke-width="2" x="0" y="0" width="1240" height="1960" rx="0" fill="#FFFFFF" stroke="none" />
+  </g>
+  <text text-anchor="start" font-size="42" font-weight="600" x="48" y="67.9" fill="#142F42">工控机 · LIBS 双传送带巡回检测流程</text>
+  <g id="review">
+    <rect stroke-width="2" x="979" y="28" width="213" height="49" rx="24" fill="#F2F6F8" stroke="#C9D8DE" />
+  </g>
+  <text text-anchor="middle" font-size="22" font-weight="600" x="1085" y="59.8" fill="#476171">方案评审稿   02</text>
+  <text text-anchor="start" font-size="25" font-weight="600" x="49" y="117.9" fill="#006F6B">移动全程关闭激光。到位停稳后，重新测到有矿才允许启动激光。</text>
+  <g id="idle">
+    <rect stroke-width="2" x="48" y="157" width="300" height="101" rx="14" fill="#F2F6F8" stroke="#C9D8DE" />
+  </g>
+  <text text-anchor="middle" font-size="27" font-weight="600" x="198.0" y="199.1" fill="#142F42">静止调参</text>
+  <text text-anchor="middle" font-size="21" font-weight="400" x="198.0" y="233.0" fill="#476171">激光关闭，电机停止</text>
+  <g id="home">
+    <rect stroke-width="2" x="395" y="157" width="357" height="101" rx="14" fill="#FFFFFF" stroke="#C9D8DE" />
+  </g>
+  <text text-anchor="middle" font-size="27" font-weight="600" x="573.5" y="199.1" fill="#142F42">确认最左侧初始位置</text>
+  <text text-anchor="middle" font-size="21" font-weight="400" x="573.5" y="233.0" fill="#476171">核实 A、B 两个测点</text>
+  <g id="calibrate">
+    <rect stroke-width="2" x="799" y="157" width="393" height="101" rx="14" fill="#FFFFFF" stroke="#C9D8DE" />
+  </g>
+  <text text-anchor="middle" font-size="27" font-weight="600" x="995.5" y="199.1" fill="#142F42">分别标定 A、B 空带距离</text>
+  <text text-anchor="middle" font-size="21" font-weight="400" x="995.5" y="233.0" fill="#476171">仅在确认空带时更新基准</text>
+  <polyline stroke-width="3" stroke-linejoin="round" points="348,207 395,207" fill="none" stroke="#006F6B" />
+  <polygon points="395,207 382.0,200.0 382.0,214.0" fill="#006F6B" />
+  <polyline stroke-width="3" stroke-linejoin="round" points="752,207 799,207" fill="none" stroke="#006F6B" />
+  <polygon points="799,207 786.0,200.0 786.0,214.0" fill="#006F6B" />
+  <g id="signal">
+    <rect stroke-width="2" x="118" y="330" width="556" height="100" rx="14" fill="#006F6B" stroke="#006F6B" />
+  </g>
+  <text text-anchor="middle" font-size="27" font-weight="600" x="396.0" y="371.6" fill="#FFFFFF">工控机接收 A、B 来料状态</text>
+  <text text-anchor="middle" font-size="21" font-weight="400" x="396.0" y="405.5" fill="#FFFFFF">有线网络接入 VPN，核对带号和信号时效</text>
+  <polyline stroke-width="3" stroke-linejoin="round" points="995,258 995,292 396,292 396,330" fill="none" stroke="#006F6B" />
+  <polygon points="396,330 403.0,317.0 389.0,317.0" fill="#006F6B" />
+  <g id="manual-bg">
+    <rect stroke-width="2" x="584" y="274" width="246" height="36" rx="0" fill="#FFFFFF" stroke="none" />
+  </g>
+  <text text-anchor="middle" font-size="21" font-weight="600" x="707" y="298.5" fill="#006F6B">基准有效，人工启动</text>
+  <g id="choose">
+    <polygon stroke-width="2" points="154,478 638,478 674,530.5 638,583 154,583 118,530.5" fill="#E4F5F1" stroke="#006F6B" />
+  </g>
+  <text text-anchor="middle" font-size="27" font-weight="600" x="396.0" y="522.1" fill="#006F6B">按来料状态选择目标带</text>
+  <text text-anchor="middle" font-size="21" font-weight="400" x="396.0" y="556.0" fill="#142F42">双带同时来料时，每 30 分钟轮换</text>
+  <polyline stroke-width="3" stroke-linejoin="round" points="396,430 396,478" fill="none" stroke="#006F6B" />
+  <polygon points="396,478 403.0,465.0 389.0,465.0" fill="#006F6B" />
+  <g id="policy">
+    <rect stroke-width="2" x="774" y="330" width="418" height="253" rx="16" fill="#F2F6F8" stroke="#C9D8DE" />
+  </g>
+  <text text-anchor="start" font-size="24" font-weight="600" x="796" y="368.5" fill="#142F42">选带规则</text>
+  <polyline stroke-width="1" stroke-linejoin="round" points="796,384 1171,384" fill="none" stroke="#C9D8DE" />
+  <text text-anchor="start" font-size="20" font-weight="400" x="796" y="412.1" fill="#476171">仅 A 来料</text>
+  <text text-anchor="start" font-size="20" font-weight="600" x="915" y="412.1" fill="#006F6B">选 A 带</text>
+  <text text-anchor="start" font-size="20" font-weight="400" x="796" y="450.1" fill="#476171">仅 B 来料</text>
+  <text text-anchor="start" font-size="20" font-weight="600" x="915" y="450.1" fill="#006F6B">选 B 带</text>
+  <text text-anchor="start" font-size="20" font-weight="400" x="796" y="488.1" fill="#476171">双带来料</text>
+  <text text-anchor="start" font-size="20" font-weight="600" x="915" y="488.1" fill="#006F6B">到时换带，否则留在本带</text>
+  <polyline stroke-width="1" stroke-linejoin="round" points="796,498 1171,498" fill="none" stroke="#C9D8DE" />
+  <text text-anchor="start" font-size="20" font-weight="400" x="796" y="526.1" fill="#476171">均无来料</text>
+  <text text-anchor="start" font-size="20" font-weight="600" x="915" y="526.1" fill="#142F42">关激光，原位等待</text>
+  <text text-anchor="start" font-size="20" font-weight="400" x="796" y="564.1" fill="#476171">信号失效</text>
+  <text text-anchor="start" font-size="20" font-weight="600" x="915" y="564.1" fill="#142F42">关激光，等待有效信号</text>
+  <polyline stroke-width="2" stroke-linejoin="round" stroke-dasharray="7 6" points="674,530 774,530" fill="none" stroke="#476171" />
+  <g id="at-belt">
+    <polygon stroke-width="2" points="154,670 638,670 674,724.0 638,778 154,778 118,724.0" fill="#E4F5F1" stroke="#006F6B" />
+  </g>
+  <text text-anchor="middle" font-size="27" font-weight="600" x="396.0" y="715.6" fill="#006F6B">已到目标带且电机已停稳？</text>
+  <text text-anchor="middle" font-size="21" font-weight="400" x="396.0" y="749.5" fill="#142F42">未停稳时保持激光关闭，等待回读</text>
+  <polyline stroke-width="3" stroke-linejoin="round" points="396,583 396,670" fill="none" stroke="#006F6B" />
+  <polygon points="396,670 403.0,657.0 389.0,657.0" fill="#006F6B" />
+  <text text-anchor="start" font-size="20" font-weight="600" x="414" y="633.1" fill="#006F6B">已选定目标带</text>
+  <g id="move">
+    <rect stroke-width="2" x="774" y="614" width="418" height="222" rx="14" fill="#E4F5F1" stroke="#006F6B" />
+  </g>
+  <text text-anchor="middle" font-size="25" font-weight="600" x="983.0" y="656.4" fill="#006F6B">先关激光，再移动</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="983.0" y="689.6" fill="#142F42">停止采集，关闭光闸并停止放电</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="983.0" y="719.6" fill="#142F42">两项均回读确认后，才允许移动</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="983.0" y="749.6" fill="#142F42">左移或右移全程禁止启动激光</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="983.0" y="779.6" fill="#142F42">到位并停稳后更新带号与位置</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="983.0" y="809.6" fill="#142F42">丢弃旧测距，重新核对来料</text>
+  <polyline stroke-width="3" stroke-linejoin="round" points="674,724 774,724" fill="none" stroke="#006F6B" />
+  <polygon points="774,724 761.0,717.0 761.0,731.0" fill="#006F6B" />
+  <text text-anchor="middle" font-size="20" font-weight="600" x="724" y="707.1" fill="#006F6B">需换带</text>
+  <g id="distance">
+    <rect stroke-width="2" x="118" y="866" width="556" height="100" rx="14" fill="#FFFFFF" stroke="#C9D8DE" />
+  </g>
+  <text text-anchor="middle" font-size="27" font-weight="600" x="396.0" y="907.1" fill="#142F42">使用到位后取得的本带新测距</text>
+  <text text-anchor="middle" font-size="22" font-weight="400" x="396.0" y="942.3" fill="#476171">料层高度 h ＝ 该带空带距离 − 实测距离</text>
+  <polyline stroke-width="3" stroke-linejoin="round" points="396,778 396,866" fill="none" stroke="#006F6B" />
+  <polygon points="396,866 403.0,853.0 389.0,853.0" fill="#006F6B" />
+  <text text-anchor="start" font-size="20" font-weight="600" x="414" y="826.1" fill="#006F6B">是，核对本带来料信号</text>
+  <g id="height">
+    <polygon stroke-width="2" points="154,1019 638,1019 674,1075.0 638,1131 154,1131 118,1075.0" fill="#E4F5F1" stroke="#006F6B" />
+  </g>
+  <text text-anchor="middle" font-size="30" font-weight="600" x="396.0" y="1067.7" fill="#006F6B">20 mm ≤ h ≤ 100 mm？</text>
+  <text text-anchor="middle" font-size="21" font-weight="400" x="396.0" y="1100.5" fill="#142F42">只用本带有效新读数，含两个端点</text>
+  <polyline stroke-width="3" stroke-linejoin="round" points="396,966 396,1019" fill="none" stroke="#006F6B" />
+  <polygon points="396,1019 403.0,1006.0 389.0,1006.0" fill="#006F6B" />
+  <g id="wait">
+    <rect stroke-width="2" x="774" y="866" width="418" height="265" rx="14" fill="#F2F6F8" stroke="#C9D8DE" />
+  </g>
+  <text text-anchor="middle" font-size="25" font-weight="600" x="983.0" y="929.9" fill="#142F42">关激光，暂停本轮计时</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="983.0" y="963.1" fill="#476171">低于 20 mm：料层不足</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="983.0" y="993.1" fill="#476171">高于 100 mm：超出检测窗口</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="983.0" y="1023.1" fill="#476171">无效读数：等待新测距</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="983.0" y="1053.1" fill="#476171">驻留到时重新选带</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="983.0" y="1083.1" fill="#476171">测距断线重连后需人工确认</text>
+  <polyline stroke-width="3" stroke-linejoin="round" points="674,1075 774,1075" fill="none" stroke="#006F6B" />
+  <polygon points="774,1075 761.0,1068.0 761.0,1082.0" fill="#006F6B" />
+  <text text-anchor="middle" font-size="20" font-weight="600" x="724" y="1058.1" fill="#006F6B">否</text>
+  <g id="permit">
+    <rect stroke-width="2" x="118" y="1190" width="556" height="128" rx="14" fill="#FFFFFF" stroke="#C9D8DE" />
+  </g>
+  <text text-anchor="middle" font-size="26" font-weight="600" x="396.0" y="1229.7" fill="#142F42">确认有矿且门禁放行，才准备激光</text>
+  <text text-anchor="middle" font-size="21" font-weight="400" x="396.0" y="1264.0" fill="#476171">光谱仪布防后、开闸前再次核对</text>
+  <text text-anchor="middle" font-size="21" font-weight="400" x="396.0" y="1295.0" fill="#476171">带号、来料、停稳、料层高度和联锁</text>
+  <polyline stroke-width="3" stroke-linejoin="round" points="396,1131 396,1190" fill="none" stroke="#006F6B" />
+  <polygon points="396,1190 403.0,1177.0 389.0,1177.0" fill="#006F6B" />
+  <text text-anchor="start" font-size="20" font-weight="600" x="414" y="1167.1" fill="#006F6B">是</text>
+  <g id="capture">
+    <rect stroke-width="2" x="118" y="1372" width="556" height="109" rx="14" fill="#006F6B" stroke="#006F6B" />
+  </g>
+  <text text-anchor="middle" font-size="27" font-weight="600" x="396.0" y="1418.1" fill="#FFFFFF">激光触发光谱采集与分析</text>
+  <text text-anchor="middle" font-size="21" font-weight="400" x="396.0" y="1452.0" fill="#FFFFFF">按带号和轮次记录，持续检查检测条件</text>
+  <polyline stroke-width="3" stroke-linejoin="round" points="396,1318 396,1372" fill="none" stroke="#006F6B" />
+  <polygon points="396,1372 403.0,1359.0 389.0,1359.0" fill="#006F6B" />
+  <polyline stroke-width="3" stroke-linejoin="round" points="118,1426 52,1426 52,380 118,380" fill="none" stroke="#006F6B" />
+  <polygon points="118,380 105.0,373.0 105.0,387.0" fill="#006F6B" />
+  <g id="loop-bg">
+    <rect stroke-width="2" x="28" y="801" width="48" height="162" rx="0" fill="#FFFFFF" stroke="none" />
+  </g>
+  <text text-anchor="middle" font-size="22" font-weight="600" x="52" y="835.8" fill="#006F6B">持</text>
+  <text text-anchor="middle" font-size="22" font-weight="600" x="52" y="870.8" fill="#006F6B">续</text>
+  <text text-anchor="middle" font-size="22" font-weight="600" x="52" y="905.8" fill="#006F6B">复</text>
+  <text text-anchor="middle" font-size="22" font-weight="600" x="52" y="940.8" fill="#006F6B">核</text>
+  <g id="stop">
+    <rect stroke-width="2" x="774" y="1167" width="418" height="168" rx="14" fill="#FFF5E8" stroke="#E5B37F" />
+  </g>
+  <text text-anchor="middle" font-size="24" font-weight="600" x="983.0" y="1212.0" fill="#96460F">移位或检测条件异常</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="983.0" y="1245.6" fill="#96460F">停机未确认、位置不明、门禁失效</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="983.0" y="1275.6" fill="#96460F">或关键设备故障时，关激光、停电机</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="983.0" y="1305.6" fill="#96460F">确认原因并处理后，人工重启任务</text>
+  <polyline stroke-width="3" stroke-linejoin="round" points="674,1254 774,1254" fill="none" stroke="#96460F" />
+  <polygon points="774,1254 761.0,1247.0 761.0,1261.0" fill="#96460F" />
+  <text text-anchor="middle" font-size="20" font-weight="600" x="724" y="1237.1" fill="#96460F">故障</text>
+  <g id="end-round">
+    <rect stroke-width="2" x="774" y="1368" width="418" height="117" rx="14" fill="#FFFFFF" stroke="#C9D8DE" />
+  </g>
+  <text text-anchor="middle" font-size="24" font-weight="600" x="983.0" y="1402.5" fill="#142F42">本轮结束，关激光并汇总</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="983.0" y="1436.1" fill="#476171">同带下一轮也要重新判矿</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="983.0" y="1466.1" fill="#476171">换带时未完成的轮次单独记录</text>
+  <polyline stroke-width="3" stroke-linejoin="round" points="674,1426 774,1426" fill="none" stroke="#006F6B" />
+  <polygon points="774,1426 761.0,1419.0 761.0,1433.0" fill="#006F6B" />
+  <text text-anchor="middle" font-size="20" font-weight="600" x="724" y="1410.1" fill="#006F6B">到时</text>
+  <polyline stroke-width="2" stroke-linejoin="round" points="48,1520 1192,1520" fill="none" stroke="#C9D8DE" />
+  <text text-anchor="start" font-size="30" font-weight="600" x="48" y="1577.7" fill="#142F42">一轮检测与一次驻留如何计时</text>
+  <text text-anchor="end" font-size="22" font-weight="600" x="1192" y="1574.8" fill="#006F6B">建议方案 · 单轮时长待定</text>
+  <text text-anchor="start" font-size="23" font-weight="400" x="48" y="1630.2" fill="#476171">示例：A、B 都报来料，仪器在 A 带停稳。第 8 分钟料层变薄，5 分钟后恢复。</text>
+  <g id="segment0">
+    <rect stroke-width="2" x="50" y="1670" width="301" height="103" rx="10" fill="#006F6B" stroke="#006F6B" />
+  </g>
+  <text text-anchor="middle" font-size="22" font-weight="600" x="200.5" y="1710.8" fill="#FFFFFF">采集 8 分钟</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="200.5" y="1748.1" fill="#FFFFFF">第 1 轮</text>
+  <g id="segment1">
+    <rect stroke-width="2" x="354" y="1670" width="187" height="103" rx="10" fill="#F2F6F8" stroke="#C9D8DE" />
+  </g>
+  <text text-anchor="middle" font-size="22" font-weight="600" x="447.5" y="1710.8" fill="#476171">待料 5 分钟</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="447.5" y="1748.1" fill="#476171">激光关</text>
+  <g id="segment2">
+    <rect stroke-width="2" x="544" y="1670" width="263" height="103" rx="10" fill="#006F6B" stroke="#006F6B" />
+  </g>
+  <text text-anchor="middle" font-size="22" font-weight="600" x="675.5" y="1710.8" fill="#FFFFFF">采集 7 分钟</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="675.5" y="1748.1" fill="#FFFFFF">第 1 轮完成</text>
+  <g id="segment3">
+    <rect stroke-width="2" x="810" y="1670" width="377" height="103" rx="10" fill="#E4F5F1" stroke="#E4F5F1" />
+  </g>
+  <text text-anchor="middle" font-size="22" font-weight="600" x="998.5" y="1710.8" fill="#006F6B">第 2 轮最多采集 10 分钟</text>
+  <text text-anchor="middle" font-size="20" font-weight="400" x="998.5" y="1748.1" fill="#006F6B">到时换带，标记未完成</text>
+  <polyline stroke-width="2" stroke-linejoin="round" points="50,1779 50,1790" fill="none" stroke="#476171" />
+  <text text-anchor="start" font-size="20" font-weight="400" x="50" y="1818.1" fill="#476171">0 分</text>
+  <polyline stroke-width="2" stroke-linejoin="round" points="354,1779 354,1790" fill="none" stroke="#476171" />
+  <text text-anchor="middle" font-size="20" font-weight="400" x="354" y="1818.1" fill="#476171">8 分</text>
+  <polyline stroke-width="2" stroke-linejoin="round" points="544,1779 544,1790" fill="none" stroke="#476171" />
+  <text text-anchor="middle" font-size="20" font-weight="400" x="544" y="1818.1" fill="#476171">13 分</text>
+  <polyline stroke-width="2" stroke-linejoin="round" points="810,1779 810,1790" fill="none" stroke="#476171" />
+  <text text-anchor="middle" font-size="20" font-weight="400" x="810" y="1818.1" fill="#476171">20 分</text>
+  <polyline stroke-width="2" stroke-linejoin="round" points="1190,1779 1190,1790" fill="none" stroke="#476171" />
+  <text text-anchor="end" font-size="20" font-weight="400" x="1190" y="1818.1" fill="#476171">30 分</text>
+  <text text-anchor="start" font-size="22" font-weight="600" x="48" y="1867.8" fill="#142F42">单轮暂按累计采集 15 分钟计算。断料时关激光、暂停本轮，待料时间计入 30 分钟驻留。</text>
+  <text text-anchor="start" font-size="22" font-weight="400" x="48" y="1914.8" fill="#476171">驻留到时先关激光，确认后移向 B 带。示例省略准备与停机耗时，移位不计入驻留。</text>
+</svg>

@@ -1,0 +1,478 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net" type="device">
+  <diagram id="belt-cycle" name="双带巡回检测">
+    <mxGraphModel grid="1" gridSize="10" guides="1" page="1" pageWidth="1240" pageHeight="1960" pageScale="1">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="paper" parent="1" vertex="1" style="rounded=0;absoluteArcSize=1;arcSize=0;fillColor=#FFFFFF;strokeColor=none;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="0" y="0" width="1240" height="1960" />
+        </mxCell>
+        <mxCell id="text-2" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=42;fontStyle=1;fontColor=#142F42;" value="工控机 · LIBS 双传送带巡回检测流程">
+          <mxGeometry as="geometry" x="48" y="25.0" width="714" height="56" />
+        </mxCell>
+        <mxCell id="review" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=48;fillColor=#F2F6F8;strokeColor=#C9D8DE;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="979" y="28" width="213" height="49" />
+        </mxCell>
+        <mxCell id="text-3" parent="review" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=22;fontStyle=1;fontColor=#476171;" value="方案评审稿   02">
+          <mxGeometry as="geometry" x="21.0" y="6.0" width="170" height="36" />
+        </mxCell>
+        <mxCell id="text-4" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=25;fontStyle=1;fontColor=#006F6B;" value="移动全程关闭激光。到位停稳后，重新测到有矿才允许启动激光。">
+          <mxGeometry as="geometry" x="49" y="89.5" width="737" height="39" />
+        </mxCell>
+        <mxCell id="idle" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=28;fillColor=#F2F6F8;strokeColor=#C9D8DE;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="48" y="157" width="300" height="101" />
+        </mxCell>
+        <mxCell id="text-5" parent="idle" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=27;fontStyle=1;fontColor=#142F42;" value="静止调参">
+          <mxGeometry as="geometry" x="10.0" y="12.0" width="280" height="41" />
+        </mxCell>
+        <mxCell id="text-6" parent="idle" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=21;fontStyle=0;fontColor=#476171;" value="激光关闭，电机停止">
+          <mxGeometry as="geometry" x="7.5" y="51.0" width="285" height="35" />
+        </mxCell>
+        <mxCell id="home" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=28;fillColor=#FFFFFF;strokeColor=#C9D8DE;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="395" y="157" width="357" height="101" />
+        </mxCell>
+        <mxCell id="text-7" parent="home" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=27;fontStyle=1;fontColor=#142F42;" value="确认最左侧初始位置">
+          <mxGeometry as="geometry" x="10.0" y="12.0" width="337" height="41" />
+        </mxCell>
+        <mxCell id="text-8" parent="home" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=21;fontStyle=0;fontColor=#476171;" value="核实 A、B 两个测点">
+          <mxGeometry as="geometry" x="7.5" y="51.0" width="342" height="35" />
+        </mxCell>
+        <mxCell id="calibrate" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=28;fillColor=#FFFFFF;strokeColor=#C9D8DE;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="799" y="157" width="393" height="101" />
+        </mxCell>
+        <mxCell id="text-9" parent="calibrate" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=27;fontStyle=1;fontColor=#142F42;" value="分别标定 A、B 空带距离">
+          <mxGeometry as="geometry" x="10.0" y="12.0" width="373" height="41" />
+        </mxCell>
+        <mxCell id="text-10" parent="calibrate" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=21;fontStyle=0;fontColor=#476171;" value="仅在确认空带时更新基准">
+          <mxGeometry as="geometry" x="7.5" y="51.0" width="378" height="35" />
+        </mxCell>
+        <mxCell source="idle" target="home" id="prepare" edge="1" parent="1" style="endArrow=block;endFill=1;strokeColor=#006F6B;strokeWidth=3;rounded=0;dashed=0;exitX=1.0000;exitY=0.4950;exitPerimeter=0;entryX=0.0000;entryY=0.4950;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="348" y="207" />
+            <mxPoint as="targetPoint" x="395" y="207" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell source="home" target="calibrate" id="calibration" edge="1" parent="1" style="endArrow=block;endFill=1;strokeColor=#006F6B;strokeWidth=3;rounded=0;dashed=0;exitX=1.0000;exitY=0.4950;exitPerimeter=0;entryX=0.0000;entryY=0.4950;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="752" y="207" />
+            <mxPoint as="targetPoint" x="799" y="207" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="signal" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=28;fillColor=#006F6B;strokeColor=#006F6B;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="118" y="330" width="556" height="100" />
+        </mxCell>
+        <mxCell id="text-11" parent="signal" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=27;fontStyle=1;fontColor=#FFFFFF;" value="工控机接收 A、B 来料状态">
+          <mxGeometry as="geometry" x="10.0" y="11.5" width="536" height="41" />
+        </mxCell>
+        <mxCell id="text-12" parent="signal" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=21;fontStyle=0;fontColor=#FFFFFF;" value="有线网络接入 VPN，核对带号和信号时效">
+          <mxGeometry as="geometry" x="7.5" y="50.5" width="541" height="35" />
+        </mxCell>
+        <mxCell source="calibrate" target="signal" id="begin" edge="1" parent="1" style="endArrow=block;endFill=1;strokeColor=#006F6B;strokeWidth=3;rounded=0;dashed=0;exitX=0.4987;exitY=1.0000;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="995" y="258" />
+            <mxPoint as="targetPoint" x="396" y="330" />
+            <Array as="points">
+              <mxPoint x="995" y="292" />
+              <mxPoint x="396" y="292" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="manual-bg" parent="1" vertex="1" style="rounded=0;absoluteArcSize=1;arcSize=0;fillColor=#FFFFFF;strokeColor=none;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="584" y="274" width="246" height="36" />
+        </mxCell>
+        <mxCell id="text-13" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=21;fontStyle=1;fontColor=#006F6B;" value="基准有效，人工启动">
+          <mxGeometry as="geometry" x="606.5" y="273.5" width="201" height="35" />
+        </mxCell>
+        <mxCell id="choose" parent="1" vertex="1" style="shape=hexagon;perimeter=hexagonPerimeter2;fixedSize=1;size=36;fillColor=#E4F5F1;strokeColor=#006F6B;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="118" y="478" width="556" height="105" />
+        </mxCell>
+        <mxCell id="text-14" parent="choose" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=27;fontStyle=1;fontColor=#006F6B;" value="按来料状态选择目标带">
+          <mxGeometry as="geometry" x="37.5" y="14.0" width="481" height="41" />
+        </mxCell>
+        <mxCell id="text-15" parent="choose" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=21;fontStyle=0;fontColor=#142F42;" value="双带同时来料时，每 30 分钟轮换">
+          <mxGeometry as="geometry" x="35.0" y="53.0" width="486" height="35" />
+        </mxCell>
+        <mxCell source="signal" target="choose" id="signal-to-choice" edge="1" parent="1" style="endArrow=block;endFill=1;strokeColor=#006F6B;strokeWidth=3;rounded=0;dashed=0;exitX=0.5000;exitY=1.0000;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="396" y="430" />
+            <mxPoint as="targetPoint" x="396" y="478" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="policy" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=32;fillColor=#F2F6F8;strokeColor=#C9D8DE;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="774" y="330" width="418" height="253" />
+        </mxCell>
+        <mxCell id="text-16" parent="policy" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=24;fontStyle=1;fontColor=#142F42;" value="选带规则">
+          <mxGeometry as="geometry" x="22" y="11.0" width="108" height="38" />
+        </mxCell>
+        <mxCell id="row-0" edge="1" parent="1" style="endArrow=none;endFill=1;strokeColor=#C9D8DE;strokeWidth=1;rounded=0;dashed=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="796" y="384" />
+            <mxPoint as="targetPoint" x="1171" y="384" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="text-17" parent="policy" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="仅 A 来料">
+          <mxGeometry as="geometry" x="22" y="58.0" width="110" height="34" />
+        </mxCell>
+        <mxCell id="text-18" parent="policy" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=1;fontColor=#006F6B;" value="选 A 带">
+          <mxGeometry as="geometry" x="141" y="58.0" width="262" height="34" />
+        </mxCell>
+        <mxCell id="text-19" parent="policy" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="仅 B 来料">
+          <mxGeometry as="geometry" x="22" y="96.0" width="110" height="34" />
+        </mxCell>
+        <mxCell id="text-20" parent="policy" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=1;fontColor=#006F6B;" value="选 B 带">
+          <mxGeometry as="geometry" x="141" y="96.0" width="262" height="34" />
+        </mxCell>
+        <mxCell id="text-21" parent="policy" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="双带来料">
+          <mxGeometry as="geometry" x="22" y="134.0" width="110" height="34" />
+        </mxCell>
+        <mxCell id="text-22" parent="policy" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=1;fontColor=#006F6B;" value="到时换带，否则留在本带">
+          <mxGeometry as="geometry" x="141" y="134.0" width="262" height="34" />
+        </mxCell>
+        <mxCell id="row-3" edge="1" parent="1" style="endArrow=none;endFill=1;strokeColor=#C9D8DE;strokeWidth=1;rounded=0;dashed=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="796" y="498" />
+            <mxPoint as="targetPoint" x="1171" y="498" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="text-23" parent="policy" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="均无来料">
+          <mxGeometry as="geometry" x="22" y="172.0" width="110" height="34" />
+        </mxCell>
+        <mxCell id="text-24" parent="policy" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=1;fontColor=#142F42;" value="关激光，原位等待">
+          <mxGeometry as="geometry" x="141" y="172.0" width="262" height="34" />
+        </mxCell>
+        <mxCell id="text-25" parent="policy" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="信号失效">
+          <mxGeometry as="geometry" x="22" y="210.0" width="110" height="34" />
+        </mxCell>
+        <mxCell id="text-26" parent="policy" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=1;fontColor=#142F42;" value="关激光，等待有效信号">
+          <mxGeometry as="geometry" x="141" y="210.0" width="262" height="34" />
+        </mxCell>
+        <mxCell source="choose" target="policy" id="lookup" edge="1" parent="1" style="endArrow=none;endFill=1;strokeColor=#476171;strokeWidth=2;rounded=0;dashed=1;exitX=1.0000;exitY=0.4952;exitPerimeter=0;entryX=0.0000;entryY=0.7905;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="674" y="530" />
+            <mxPoint as="targetPoint" x="774" y="530" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="at-belt" parent="1" vertex="1" style="shape=hexagon;perimeter=hexagonPerimeter2;fixedSize=1;size=36;fillColor=#E4F5F1;strokeColor=#006F6B;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="118" y="670" width="556" height="108" />
+        </mxCell>
+        <mxCell id="text-27" parent="at-belt" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=27;fontStyle=1;fontColor=#006F6B;" value="已到目标带且电机已停稳？">
+          <mxGeometry as="geometry" x="37.5" y="15.5" width="481" height="41" />
+        </mxCell>
+        <mxCell id="text-28" parent="at-belt" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=21;fontStyle=0;fontColor=#142F42;" value="未停稳时保持激光关闭，等待回读">
+          <mxGeometry as="geometry" x="35.0" y="54.5" width="486" height="35" />
+        </mxCell>
+        <mxCell source="choose" target="at-belt" id="choice-to-position" edge="1" parent="1" style="endArrow=block;endFill=1;strokeColor=#006F6B;strokeWidth=3;rounded=0;dashed=0;exitX=0.5000;exitY=1.0000;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="396" y="583" />
+            <mxPoint as="targetPoint" x="396" y="670" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="text-29" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=1;fontColor=#006F6B;" value="已选定目标带">
+          <mxGeometry as="geometry" x="414" y="609.0" width="132" height="34" />
+        </mxCell>
+        <mxCell id="move" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=28;fillColor=#E4F5F1;strokeColor=#006F6B;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="774" y="614" width="418" height="222" />
+        </mxCell>
+        <mxCell id="text-30" parent="move" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=25;fontStyle=1;fontColor=#006F6B;" value="先关激光，再移动">
+          <mxGeometry as="geometry" x="10.0" y="14.0" width="398" height="39" />
+        </mxCell>
+        <mxCell id="text-31" parent="move" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#142F42;" value="停止采集，关闭光闸并停止放电">
+          <mxGeometry as="geometry" x="7.5" y="51.5" width="403" height="34" />
+        </mxCell>
+        <mxCell id="text-32" parent="move" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#142F42;" value="两项均回读确认后，才允许移动">
+          <mxGeometry as="geometry" x="7.5" y="81.5" width="403" height="34" />
+        </mxCell>
+        <mxCell id="text-33" parent="move" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#142F42;" value="左移或右移全程禁止启动激光">
+          <mxGeometry as="geometry" x="7.5" y="111.5" width="403" height="34" />
+        </mxCell>
+        <mxCell id="text-34" parent="move" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#142F42;" value="到位并停稳后更新带号与位置">
+          <mxGeometry as="geometry" x="7.5" y="141.5" width="403" height="34" />
+        </mxCell>
+        <mxCell id="text-35" parent="move" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#142F42;" value="丢弃旧测距，重新核对来料">
+          <mxGeometry as="geometry" x="7.5" y="171.5" width="403" height="34" />
+        </mxCell>
+        <mxCell source="at-belt" target="move" id="position-to-move" edge="1" parent="1" style="endArrow=block;endFill=1;strokeColor=#006F6B;strokeWidth=3;rounded=0;dashed=0;exitX=1.0000;exitY=0.5000;exitPerimeter=0;entryX=0.0000;entryY=0.4955;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="674" y="724" />
+            <mxPoint as="targetPoint" x="774" y="724" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="text-36" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=1;fontColor=#006F6B;" value="需换带">
+          <mxGeometry as="geometry" x="688.0" y="683.0" width="72" height="34" />
+        </mxCell>
+        <mxCell id="distance" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=28;fillColor=#FFFFFF;strokeColor=#C9D8DE;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="118" y="866" width="556" height="100" />
+        </mxCell>
+        <mxCell id="text-37" parent="distance" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=27;fontStyle=1;fontColor=#142F42;" value="使用到位后取得的本带新测距">
+          <mxGeometry as="geometry" x="10.0" y="11.0" width="536" height="41" />
+        </mxCell>
+        <mxCell id="text-38" parent="distance" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=22;fontStyle=0;fontColor=#476171;" value="料层高度 h ＝ 该带空带距离 − 实测距离">
+          <mxGeometry as="geometry" x="7.5" y="50.5" width="541" height="36" />
+        </mxCell>
+        <mxCell source="at-belt" target="distance" id="position-to-height" edge="1" parent="1" style="endArrow=block;endFill=1;strokeColor=#006F6B;strokeWidth=3;rounded=0;dashed=0;exitX=0.5000;exitY=1.0000;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="396" y="778" />
+            <mxPoint as="targetPoint" x="396" y="866" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="text-39" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=1;fontColor=#006F6B;" value="是，核对本带来料信号">
+          <mxGeometry as="geometry" x="414" y="802.0" width="212" height="34" />
+        </mxCell>
+        <mxCell id="height" parent="1" vertex="1" style="shape=hexagon;perimeter=hexagonPerimeter2;fixedSize=1;size=36;fillColor=#E4F5F1;strokeColor=#006F6B;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="118" y="1019" width="556" height="112" />
+        </mxCell>
+        <mxCell id="text-40" parent="height" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=30;fontStyle=1;fontColor=#006F6B;" value="20 mm ≤ h ≤ 100 mm？">
+          <mxGeometry as="geometry" x="37.5" y="16.0" width="481" height="44" />
+        </mxCell>
+        <mxCell id="text-41" parent="height" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=21;fontStyle=0;fontColor=#142F42;" value="只用本带有效新读数，含两个端点">
+          <mxGeometry as="geometry" x="35.0" y="56.5" width="486" height="35" />
+        </mxCell>
+        <mxCell source="distance" target="height" id="distance-to-height" edge="1" parent="1" style="endArrow=block;endFill=1;strokeColor=#006F6B;strokeWidth=3;rounded=0;dashed=0;exitX=0.5000;exitY=1.0000;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="396" y="966" />
+            <mxPoint as="targetPoint" x="396" y="1019" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="wait" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=28;fillColor=#F2F6F8;strokeColor=#C9D8DE;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="774" y="866" width="418" height="265" />
+        </mxCell>
+        <mxCell id="text-42" parent="wait" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=25;fontStyle=1;fontColor=#142F42;" value="关激光，暂停本轮计时">
+          <mxGeometry as="geometry" x="10.0" y="35.5" width="398" height="39" />
+        </mxCell>
+        <mxCell id="text-43" parent="wait" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="低于 20 mm：料层不足">
+          <mxGeometry as="geometry" x="7.5" y="73.0" width="403" height="34" />
+        </mxCell>
+        <mxCell id="text-44" parent="wait" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="高于 100 mm：超出检测窗口">
+          <mxGeometry as="geometry" x="7.5" y="103.0" width="403" height="34" />
+        </mxCell>
+        <mxCell id="text-45" parent="wait" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="无效读数：等待新测距">
+          <mxGeometry as="geometry" x="7.5" y="133.0" width="403" height="34" />
+        </mxCell>
+        <mxCell id="text-46" parent="wait" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="驻留到时重新选带">
+          <mxGeometry as="geometry" x="7.5" y="163.0" width="403" height="34" />
+        </mxCell>
+        <mxCell id="text-47" parent="wait" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="测距断线重连后需人工确认">
+          <mxGeometry as="geometry" x="7.5" y="193.0" width="403" height="34" />
+        </mxCell>
+        <mxCell source="height" target="wait" id="height-to-wait" edge="1" parent="1" style="endArrow=block;endFill=1;strokeColor=#006F6B;strokeWidth=3;rounded=0;dashed=0;exitX=1.0000;exitY=0.5000;exitPerimeter=0;entryX=0.0000;entryY=0.7887;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="674" y="1075" />
+            <mxPoint as="targetPoint" x="774" y="1075" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="text-48" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=1;fontColor=#006F6B;" value="否">
+          <mxGeometry as="geometry" x="708.0" y="1034.0" width="32" height="34" />
+        </mxCell>
+        <mxCell id="permit" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=28;fillColor=#FFFFFF;strokeColor=#C9D8DE;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="118" y="1190" width="556" height="128" />
+        </mxCell>
+        <mxCell id="text-49" parent="permit" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=26;fontStyle=1;fontColor=#142F42;" value="确认有矿且门禁放行，才准备激光">
+          <mxGeometry as="geometry" x="10.0" y="10.5" width="536" height="40" />
+        </mxCell>
+        <mxCell id="text-50" parent="permit" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=21;fontStyle=0;fontColor=#476171;" value="光谱仪布防后、开闸前再次核对">
+          <mxGeometry as="geometry" x="7.5" y="49.0" width="541" height="35" />
+        </mxCell>
+        <mxCell id="text-51" parent="permit" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=21;fontStyle=0;fontColor=#476171;" value="带号、来料、停稳、料层高度和联锁">
+          <mxGeometry as="geometry" x="7.5" y="80.0" width="541" height="35" />
+        </mxCell>
+        <mxCell source="height" target="permit" id="height-to-permit" edge="1" parent="1" style="endArrow=block;endFill=1;strokeColor=#006F6B;strokeWidth=3;rounded=0;dashed=0;exitX=0.5000;exitY=1.0000;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="396" y="1131" />
+            <mxPoint as="targetPoint" x="396" y="1190" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="text-52" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=1;fontColor=#006F6B;" value="是">
+          <mxGeometry as="geometry" x="414" y="1143.0" width="32" height="34" />
+        </mxCell>
+        <mxCell id="capture" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=28;fillColor=#006F6B;strokeColor=#006F6B;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="118" y="1372" width="556" height="109" />
+        </mxCell>
+        <mxCell id="text-53" parent="capture" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=27;fontStyle=1;fontColor=#FFFFFF;" value="激光触发光谱采集与分析">
+          <mxGeometry as="geometry" x="10.0" y="16.0" width="536" height="41" />
+        </mxCell>
+        <mxCell id="text-54" parent="capture" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=21;fontStyle=0;fontColor=#FFFFFF;" value="按带号和轮次记录，持续检查检测条件">
+          <mxGeometry as="geometry" x="7.5" y="55.0" width="541" height="35" />
+        </mxCell>
+        <mxCell source="permit" target="capture" id="permit-to-capture" edge="1" parent="1" style="endArrow=block;endFill=1;strokeColor=#006F6B;strokeWidth=3;rounded=0;dashed=0;exitX=0.5000;exitY=1.0000;exitPerimeter=0;entryX=0.5000;entryY=0.0000;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="396" y="1318" />
+            <mxPoint as="targetPoint" x="396" y="1372" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell source="capture" target="signal" id="recheck" edge="1" parent="1" style="endArrow=block;endFill=1;strokeColor=#006F6B;strokeWidth=3;rounded=0;dashed=0;exitX=0.0000;exitY=0.4954;exitPerimeter=0;entryX=0.0000;entryY=0.5000;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="118" y="1426" />
+            <mxPoint as="targetPoint" x="118" y="380" />
+            <Array as="points">
+              <mxPoint x="52" y="1426" />
+              <mxPoint x="52" y="380" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="loop-bg" parent="1" vertex="1" style="rounded=0;absoluteArcSize=1;arcSize=0;fillColor=#FFFFFF;strokeColor=none;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="28" y="801" width="48" height="162" />
+        </mxCell>
+        <mxCell id="text-55" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=22;fontStyle=1;fontColor=#006F6B;" value="持">
+          <mxGeometry as="geometry" x="35.0" y="810.0" width="34" height="36" />
+        </mxCell>
+        <mxCell id="text-56" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=22;fontStyle=1;fontColor=#006F6B;" value="续">
+          <mxGeometry as="geometry" x="35.0" y="845.0" width="34" height="36" />
+        </mxCell>
+        <mxCell id="text-57" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=22;fontStyle=1;fontColor=#006F6B;" value="复">
+          <mxGeometry as="geometry" x="35.0" y="880.0" width="34" height="36" />
+        </mxCell>
+        <mxCell id="text-58" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=22;fontStyle=1;fontColor=#006F6B;" value="核">
+          <mxGeometry as="geometry" x="35.0" y="915.0" width="34" height="36" />
+        </mxCell>
+        <mxCell id="stop" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=28;fillColor=#FFF5E8;strokeColor=#E5B37F;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="774" y="1167" width="418" height="168" />
+        </mxCell>
+        <mxCell id="text-59" parent="stop" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=24;fontStyle=1;fontColor=#96460F;" value="移位或检测条件异常">
+          <mxGeometry as="geometry" x="10.0" y="17.5" width="398" height="38" />
+        </mxCell>
+        <mxCell id="text-60" parent="stop" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#96460F;" value="停机未确认、位置不明、门禁失效">
+          <mxGeometry as="geometry" x="7.5" y="54.5" width="403" height="34" />
+        </mxCell>
+        <mxCell id="text-61" parent="stop" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#96460F;" value="或关键设备故障时，关激光、停电机">
+          <mxGeometry as="geometry" x="7.5" y="84.5" width="403" height="34" />
+        </mxCell>
+        <mxCell id="text-62" parent="stop" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#96460F;" value="确认原因并处理后，人工重启任务">
+          <mxGeometry as="geometry" x="7.5" y="114.5" width="403" height="34" />
+        </mxCell>
+        <mxCell source="permit" target="stop" id="blocked" edge="1" parent="1" style="endArrow=block;endFill=1;strokeColor=#96460F;strokeWidth=3;rounded=0;dashed=0;exitX=1.0000;exitY=0.5000;exitPerimeter=0;entryX=0.0000;entryY=0.5179;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="674" y="1254" />
+            <mxPoint as="targetPoint" x="774" y="1254" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="text-63" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=1;fontColor=#96460F;" value="故障">
+          <mxGeometry as="geometry" x="698.0" y="1213.0" width="52" height="34" />
+        </mxCell>
+        <mxCell id="end-round" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=28;fillColor=#FFFFFF;strokeColor=#C9D8DE;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="774" y="1368" width="418" height="117" />
+        </mxCell>
+        <mxCell id="text-64" parent="end-round" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=24;fontStyle=1;fontColor=#142F42;" value="本轮结束，关激光并汇总">
+          <mxGeometry as="geometry" x="10.0" y="7.0" width="398" height="38" />
+        </mxCell>
+        <mxCell id="text-65" parent="end-round" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="同带下一轮也要重新判矿">
+          <mxGeometry as="geometry" x="7.5" y="44.0" width="403" height="34" />
+        </mxCell>
+        <mxCell id="text-66" parent="end-round" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="换带时未完成的轮次单独记录">
+          <mxGeometry as="geometry" x="7.5" y="74.0" width="403" height="34" />
+        </mxCell>
+        <mxCell source="capture" target="end-round" id="round-done" edge="1" parent="1" style="endArrow=block;endFill=1;strokeColor=#006F6B;strokeWidth=3;rounded=0;dashed=0;exitX=1.0000;exitY=0.4954;exitPerimeter=0;entryX=0.0000;entryY=0.4957;entryPerimeter=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="674" y="1426" />
+            <mxPoint as="targetPoint" x="774" y="1426" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="text-67" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=1;fontColor=#006F6B;" value="到时">
+          <mxGeometry as="geometry" x="698.0" y="1386.0" width="52" height="34" />
+        </mxCell>
+        <mxCell id="divide" edge="1" parent="1" style="endArrow=none;endFill=1;strokeColor=#C9D8DE;strokeWidth=2;rounded=0;dashed=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="48" y="1520" />
+            <mxPoint as="targetPoint" x="1192" y="1520" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="text-68" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=30;fontStyle=1;fontColor=#142F42;" value="一轮检测与一次驻留如何计时">
+          <mxGeometry as="geometry" x="48" y="1545.0" width="402" height="44" />
+        </mxCell>
+        <mxCell id="text-69" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=right;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=22;fontStyle=1;fontColor=#006F6B;" value="建议方案 · 单轮时长待定">
+          <mxGeometry as="geometry" x="934" y="1549.0" width="258" height="36" />
+        </mxCell>
+        <mxCell id="text-70" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=23;fontStyle=0;fontColor=#476171;" value="示例：A、B 都报来料，仪器在 A 带停稳。第 8 分钟料层变薄，5 分钟后恢复。">
+          <mxGeometry as="geometry" x="48" y="1603.5" width="1150" height="37" />
+        </mxCell>
+        <mxCell id="segment0" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=20;fillColor=#006F6B;strokeColor=#006F6B;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="50" y="1670" width="301" height="103" />
+        </mxCell>
+        <mxCell id="text-71" parent="segment0" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=22;fontStyle=1;fontColor=#FFFFFF;" value="采集 8 分钟">
+          <mxGeometry as="geometry" x="5.0" y="15.0" width="291" height="36" />
+        </mxCell>
+        <mxCell id="text-72" parent="segment0" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#FFFFFF;" value="第 1 轮">
+          <mxGeometry as="geometry" x="5.0" y="54.0" width="291" height="34" />
+        </mxCell>
+        <mxCell id="segment1" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=20;fillColor=#F2F6F8;strokeColor=#C9D8DE;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="354" y="1670" width="187" height="103" />
+        </mxCell>
+        <mxCell id="text-73" parent="segment1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=22;fontStyle=1;fontColor=#476171;" value="待料 5 分钟">
+          <mxGeometry as="geometry" x="5.0" y="15.0" width="177" height="36" />
+        </mxCell>
+        <mxCell id="text-74" parent="segment1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="激光关">
+          <mxGeometry as="geometry" x="5.0" y="54.0" width="177" height="34" />
+        </mxCell>
+        <mxCell id="segment2" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=20;fillColor=#006F6B;strokeColor=#006F6B;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="544" y="1670" width="263" height="103" />
+        </mxCell>
+        <mxCell id="text-75" parent="segment2" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=22;fontStyle=1;fontColor=#FFFFFF;" value="采集 7 分钟">
+          <mxGeometry as="geometry" x="5.0" y="15.0" width="253" height="36" />
+        </mxCell>
+        <mxCell id="text-76" parent="segment2" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#FFFFFF;" value="第 1 轮完成">
+          <mxGeometry as="geometry" x="5.0" y="54.0" width="253" height="34" />
+        </mxCell>
+        <mxCell id="segment3" parent="1" vertex="1" style="rounded=1;absoluteArcSize=1;arcSize=20;fillColor=#E4F5F1;strokeColor=#E4F5F1;strokeWidth=2;container=1;collapsible=0;" value="">
+          <mxGeometry as="geometry" x="810" y="1670" width="377" height="103" />
+        </mxCell>
+        <mxCell id="text-77" parent="segment3" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=22;fontStyle=1;fontColor=#006F6B;" value="第 2 轮最多采集 10 分钟">
+          <mxGeometry as="geometry" x="5.0" y="15.0" width="367" height="36" />
+        </mxCell>
+        <mxCell id="text-78" parent="segment3" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#006F6B;" value="到时换带，标记未完成">
+          <mxGeometry as="geometry" x="5.0" y="54.0" width="367" height="34" />
+        </mxCell>
+        <mxCell id="tick0" edge="1" parent="1" style="endArrow=none;endFill=1;strokeColor=#476171;strokeWidth=2;rounded=0;dashed=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="50" y="1779" />
+            <mxPoint as="targetPoint" x="50" y="1790" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="text-79" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="0 分">
+          <mxGeometry as="geometry" x="50" y="1794.0" width="50" height="34" />
+        </mxCell>
+        <mxCell id="tick8" edge="1" parent="1" style="endArrow=none;endFill=1;strokeColor=#476171;strokeWidth=2;rounded=0;dashed=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="354" y="1779" />
+            <mxPoint as="targetPoint" x="354" y="1790" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="text-80" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="8 分">
+          <mxGeometry as="geometry" x="329.0" y="1794.0" width="50" height="34" />
+        </mxCell>
+        <mxCell id="tick13" edge="1" parent="1" style="endArrow=none;endFill=1;strokeColor=#476171;strokeWidth=2;rounded=0;dashed=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="544" y="1779" />
+            <mxPoint as="targetPoint" x="544" y="1790" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="text-81" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="13 分">
+          <mxGeometry as="geometry" x="515.0" y="1794.0" width="58" height="34" />
+        </mxCell>
+        <mxCell id="tick20" edge="1" parent="1" style="endArrow=none;endFill=1;strokeColor=#476171;strokeWidth=2;rounded=0;dashed=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="810" y="1779" />
+            <mxPoint as="targetPoint" x="810" y="1790" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="text-82" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="20 分">
+          <mxGeometry as="geometry" x="779.0" y="1794.0" width="62" height="34" />
+        </mxCell>
+        <mxCell id="tick30" edge="1" parent="1" style="endArrow=none;endFill=1;strokeColor=#476171;strokeWidth=2;rounded=0;dashed=0;">
+          <mxGeometry as="geometry" relative="1">
+            <mxPoint as="sourcePoint" x="1190" y="1779" />
+            <mxPoint as="targetPoint" x="1190" y="1790" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="text-83" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=right;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=20;fontStyle=0;fontColor=#476171;" value="30 分">
+          <mxGeometry as="geometry" x="1128" y="1794.0" width="62" height="34" />
+        </mxCell>
+        <mxCell id="text-84" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=22;fontStyle=1;fontColor=#142F42;" value="单轮暂按累计采集 15 分钟计算。断料时关激光、暂停本轮，待料时间计入 30 分钟驻留。">
+          <mxGeometry as="geometry" x="48" y="1842.0" width="1150" height="36" />
+        </mxCell>
+        <mxCell id="text-85" parent="1" vertex="1" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=nowrap;spacing=0;fontFamily=PingFang SC;fontSize=22;fontStyle=0;fontColor=#476171;" value="驻留到时先关激光，确认后移向 B 带。示例省略准备与停机耗时，移位不计入驻留。">
+          <mxGeometry as="geometry" x="48" y="1889.0" width="1150" height="36" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
