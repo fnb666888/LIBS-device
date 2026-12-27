@@ -13,7 +13,6 @@ using namespace inspection;
 namespace {
 using json::Value;
 using namespace std::chrono_literals;
-const char* belt_name(int n) { return n==1 ? "A" : n==2 ? "B" : ""; }
 libs::Error problem(const std::string& message) {
     return libs::Error::make(libs::ErrorKind::device, "inspection_blocked", message);
 }
@@ -33,46 +32,99 @@ bool laser_off(const Value& r, Tick now) {
 }
 struct Config {
     Policy policy;
-    bool automatic=false, forward_is_b=false;
+    Layout layout;
+    bool automatic=false, forward_right=false, calibrated=false, network=false;
     int travel=0, ttl=0, port=0;
-    std::string model[2];
+    double hz=0;
+    std::string model[3];
     sockaddr_in local{};
     in_addr source{};
     std::string missing;
-    void require(bool ready,const char* key) {
+    void require(bool ready,const std::string& key) {
         if (!ready) { if (!missing.empty()) missing+="、"; missing+=key; }
+    }
+    std::string name(int point) const {
+        if (!point_bit(point)) return "";
+        const int role=layout.role[point-1];
+        return role==1?"A":role==2?"B":role==4?"C":"备用";
+    }
+    bool right(int from,int to) const {return (to>from)==forward_right;}
+    void parse(const Value& c,const config::SiteConfig& site) {
+        automatic=c["automatic"].as_bool();
+        const auto& m=site.motor;
+        require(site.laser.enabled && site.spectrometer.enabled && site.spectrometer.wait_for_laser_trigger &&
+            site.rangefinder.serial.enabled && m.connection.serial.enabled && m.jog_ms, "设备与外触发配置");
+        calibrated=c["layout_version"].as_number()==3;
+        if (calibrated) {
+            forward_right=c["forward_direction"].as_string()=="right";
+            require(forward_right || c["forward_direction"].as_string()=="left","正转方向");
+            hz=c["jog_hz"].as_number();
+            require(hz>=0.1 && hz<=50,"标定频率");
+            layout.active_low=c["di_active_low"].as_bool();
+            unsigned used_inputs=0;int roles=0;
+            for (int i=0;i<3;++i) {
+                const auto n=std::to_string(i+1);
+                const auto& name=c["role_"+n].as_string();
+                int role=name=="A"?1:name=="B"?2:name=="C"?4:0;
+                require(!(roles&role),"重复的带号");roles|=role;layout.role[i]=role;
+                const auto pin=c["di_"+n].as_number(-1);
+                const unsigned input=pin>=0 && pin<16 && std::floor(pin)==pin ? 1u<<int(pin) : 0;
+                layout.sensor[i]=input;
+                require(!(used_inputs&input),"重复的到位输入"); used_inputs|=input;
+                const auto& branch=c["model_"+n].as_string();model[i]=branch;
+                require(branch.empty() || branch=="oxide" || branch=="sulfide", "矿种模型");
+                policy.empty[i]=number(c["empty_"+n+"_mm"],21,65534);
+                policy.valid_min[i]=number(c["min_"+n+"_mm"],1,65534);
+                policy.valid_max[i]=number(c["max_"+n+"_mm"],1,65534);
+                if (!role) continue;
+                require(input!=0,"P"+n+" 到位反馈");
+                require(policy.empty[i] && policy.valid_min[i] && policy.valid_min[i]<policy.valid_max[i] &&
+                        policy.valid_min[i]<=policy.empty[i]-20 && policy.valid_max[i]>=policy.empty[i]-100,
+                        "P"+n+" 空带与可测窗口");
+            }
+            require((roles&3)==3,"A/B 对应测点");
+            require(c["endpoints_verified"].as_bool() && c["di_active_low"].is_bool(),"现场到位核验");
+            for (int i=0;i<3;++i) for (int j=0;j<3;++j) if (i!=j) {
+                const auto pair=std::to_string(i+1)+std::to_string(j+1);
+                layout.duration[i][j]=number(c["travel_"+pair+"_ms"],100,50000);
+                if (layout.role[i] && layout.role[j]) require(layout.duration[i][j],"P"+pair.substr(0,1)+"→P"+pair.substr(1)+" 时间");
+            }
+        } else {
+            require(m.forward_limit_mask && m.reverse_limit_mask && c["endpoints_verified"].as_bool(),"A/B 到位反馈");
+            forward_right=c["forward_to"].as_string()=="B";
+            travel=number(c["travel_timeout_ms"],100,50000);
+            require((forward_right || c["forward_to"].as_string()=="A") && travel,"移位方向和最长行程时间");
+            policy.empty[0]=number(c["empty_a_mm"],21,65534);policy.empty[1]=number(c["empty_b_mm"],21,65534);
+            require(policy.empty[0] && policy.empty[1],"两带空带标定");
+            policy.min_distance=number(c["valid_min_mm"],1,65534); policy.max_distance=number(c["valid_max_mm"],1,65534);
+            require(policy.min_distance && policy.max_distance>policy.min_distance,"可测距离窗口");
+            model[0]=c["model_a"].as_string(); model[1]=c["model_b"].as_string();
+            for (const auto& branch:model) require(branch.empty() || branch=="oxide" || branch=="sulfide", "矿种模型");
+        }
+        policy.round_ms=1000LL*number(c["round_s"],1,86400); policy.dwell_ms=1000LL*number(c["dwell_s"],1,86400);
+        require(policy.round_ms && policy.dwell_ms,"轮次与驻留时长");
+        port=number(c["port"],1024,65535); ttl=number(c["ttl_ms"],500,60000);
+        local.sin_family=AF_INET; local.sin_port=htons(static_cast<u_short>(port));
+        network=port && ttl && inet_pton(AF_INET,c["listen_ipv4"].as_string().c_str(),&local.sin_addr)==1 &&
+            local.sin_addr.s_addr && inet_pton(AF_INET,c["source_ipv4"].as_string().c_str(),&source)==1 && source.s_addr;
+        require(network,"来料信号源");
     }
     void read(const std::string& file, const config::SiteConfig& site) {
         std::ifstream in(file, std::ios::binary);
         std::ostringstream bytes; bytes << in.rdbuf(); Value c;
         if (!in || !json::parse(bytes.str(),c).ok || !c.is_object()) { missing="巡检配置 inspection.json"; return; }
-        automatic=c["automatic"].as_bool();
-        const auto& m=site.motor;
-        require(site.laser.enabled && site.spectrometer.enabled && site.spectrometer.wait_for_laser_trigger &&
-            site.rangefinder.serial.enabled && m.connection.serial.enabled && m.jog_ms, "设备与外触发配置");
-        require(m.forward_limit_mask && m.reverse_limit_mask && c["endpoints_verified"].as_bool(),"A/B 到位反馈");
-        forward_is_b=c["forward_to"].as_string()=="B";
-        travel=number(c["travel_timeout_ms"],100,50000);
-        require((forward_is_b || c["forward_to"].as_string()=="A") && travel,"移位方向和最长行程时间");
-        policy.empty[0]=number(c["empty_a_mm"],21,65534); policy.empty[1]=number(c["empty_b_mm"],21,65534);
-        require(policy.empty[0] && policy.empty[1],"两带空带标定");
-        policy.min_distance=number(c["valid_min_mm"],1,65534); policy.max_distance=number(c["valid_max_mm"],1,65534);
-        require(policy.min_distance && policy.max_distance>policy.min_distance,"可测距离窗口");
-        policy.round_ms=1000LL*number(c["round_s"],1,86400); policy.dwell_ms=1000LL*number(c["dwell_s"],1,86400);
-        require(policy.round_ms && policy.dwell_ms,"轮次与驻留时长");
-        model[0]=c["model_a"].as_string(); model[1]=c["model_b"].as_string();
-        for (const auto& branch:model) require(branch.empty() || branch=="oxide" || branch=="sulfide", "矿种模型");
-        port=number(c["port"],1024,65535); ttl=number(c["ttl_ms"],500,60000);
-        local.sin_family=AF_INET; local.sin_port=htons(static_cast<u_short>(port));
-        require(port && ttl && inet_pton(AF_INET,c["listen_ipv4"].as_string().c_str(),&local.sin_addr)==1 &&
-            local.sin_addr.s_addr && inet_pton(AF_INET,c["source_ipv4"].as_string().c_str(),&source)==1 &&
-            source.s_addr,"来料信号源");
+        parse(c,site);
     }
     int endpoint(const Value& motor) const {
+        if (calibrated) {
+            if (!motor["input_word"].is_number()) return 0;
+            const int p=layout.locate(static_cast<unsigned>(motor["input_word"].as_number()));
+            return p && layout.role[p-1] ? p : 0;
+        }
         if (!motor["forward_limit"].is_bool() || !motor["reverse_limit"].is_bool()) return 0;
         const bool f=motor["forward_limit"].as_bool(), r=motor["reverse_limit"].as_bool();
         if (f==r) return 0;
-        return f==forward_is_b ? 2 : 1;
+        return f==forward_right ? 2 : 1;
     }
 };
 } // namespace
@@ -103,7 +155,10 @@ struct Inspection::Impl {
         socket_=INVALID_SOCKET; feed={};
     }
     // Source reports occupancy only. There is no remote movement or emission command.
-    int read_feed() {
+    std::atomic<bool> test_feed{false};
+    std::atomic<int> last_wire_mask{-1};
+    Tick preview_until=0;
+    int read_feed(bool preview=false) {
         std::lock_guard<std::mutex> lock(signal_mutex);
         const auto now=monotonic_ms();
         if (socket_==INVALID_SOCKET) {
@@ -125,11 +180,14 @@ struct Inspection::Impl {
             if (peer.sin_addr.s_addr!=cfg.source.s_addr) continue;
             Value v;
             if (json::parse(std::string(buf,n),v).ok) {
-                if (feed.accept(v,rt.config().station_id,wall_clock_ms(),now,cfg.ttl) &&
-                    guarded_belt && !(feed.mask & guarded_belt)) revoked.store(true);
+                if (feed.accept(v,rt.config().station_id,wall_clock_ms(),now,cfg.ttl,cfg.layout.needs_c(),preview)) {
+                    test_feed=v["test"].as_bool();
+                    if (guarded_belt && !(cfg.layout.map_feed(feed.mask)&point_bit(guarded_belt))) revoked=true;
+                }
             }
         }
-        return feed.current(now);
+        last_wire_mask=feed.current(now);
+        return cfg.layout.map_feed(last_wire_mask);
     }
     int guarded_belt=0;
     void drain() {
@@ -139,7 +197,7 @@ struct Inspection::Impl {
         outcomes.clear();
     }
     std::string id() const {
-        return task+"-"+belt_name(plan.belt)+"-v"+std::to_string(plan.visit)+"-r"+std::to_string(plan.round);
+        return task+"-"+cfg.name(plan.belt)+"-v"+std::to_string(plan.visit)+"-r"+std::to_string(plan.round);
     }
     void publish(const std::string& state,const std::string& reason) {
         const bool changed=state!=phase || reason!=detail;
@@ -147,7 +205,8 @@ struct Inspection::Impl {
         Value v=json::object();const auto now=monotonic_ms();
         v.set("active",enabled.load());v.set("phase",phase);v.set("detail",reason);
         v.set("task_id",task); v.set("started_ms",double(began));v.set("setup_missing",cfg.missing);
-        v.set("position",belt_name(position));v.set("target",belt_name(target));v.set("feed_mask",signal);
+        v.set("position",cfg.name(position));v.set("target",cfg.name(target));v.set("feed_mask",signal<0?-1:last_wire_mask.load());
+        v.set("point",position);v.set("target_point",target);
         v.set("visit",int(plan.visit));v.set("round",int(plan.round));v.set("frames",int(plan.frames));
         v.set("failed",int(plan.rejected));v.set("acquired_ms",double(plan.acquired));
         v.set("round_ms",double(cfg.policy.round_ms));v.set("dwell_ms",double(cfg.policy.dwell_ms));
@@ -218,7 +277,7 @@ struct Inspection::Impl {
         if (revoked || !enabled || closing || rt.shutdown_requested()) return false;
         const auto mask=read_feed(); const auto r=rt.device_readings(); const auto now=monotonic_ms();
         const auto& m=r["motor"]; const auto& d=r["rangefinder"];
-        const bool allow=mask>0 && (mask&belt) && !(mask==3 && deadline>0 && now>=deadline) &&
+        const bool allow=mask>0 && (mask&point_bit(belt)) && !((mask & (mask-1)) && deadline>0 && now>=deadline) &&
             cfg.endpoint(m)==belt && m["stopped"].as_bool() && m["fault_code"].as_number(-1)==0 &&
             recent(m,now,800) && recent(d,now,2200) && d["observed_ms"].as_number()>after &&
             cfg.policy.measurable(belt,int(d["distance_mm"].as_number(-1)));
@@ -260,13 +319,22 @@ struct Inspection::Impl {
         rt.measurement()->refresh_gate();
         if (!laser_off(rt.device_readings(),monotonic_ms())) {fail("换带前激光关闭未确认");return;}
         if (!enabled || closing || rt.shutdown_requested()) return;
-        const int mask=read_feed(); if (mask<=0 || !(mask&belt)) return;
-        const auto direction=(belt==2)==cfg.forward_is_b?"forward":"reverse";
-        const auto moved=rt.motor_command(direction,static_cast<unsigned>(cfg.travel));
+        const int mask=read_feed(); if (mask<=0 || !(mask&point_bit(belt))) return;
+        const auto direction=cfg.right(position,belt)?"forward":"reverse";
+        const auto ms=cfg.calibrated ? cfg.layout.travel(position,belt) : cfg.travel;
+        if (cfg.calibrated) {
+            const auto profile=rt.motor_jog_profile();
+            if (!profile || std::abs(profile.value()["forward_hz"].as_number()-cfg.hz)>0.01 ||
+                std::abs(profile.value()["reverse_hz"].as_number()-cfg.hz)>0.01) {
+                fail("点动频率与标定频率不符，请核对移动时间");return;
+            }
+        }
+        if (!enabled || closing || rt.shutdown_requested() || cfg.endpoint(rt.motor_status())!=position) return;
+        const auto moved=rt.motor_command(direction,static_cast<unsigned>(ms));
         if (!moved) {fail(moved.error().message);return;}
         moving=belt;position=0;plan.belt=0;plan.dual_since=-1;stopping_move=false;
-        move_until=monotonic_ms()+cfg.travel+3000;
-        publish("moving","激光关闭，正在移向 "+std::string(belt_name(belt))+" 带");
+        move_until=monotonic_ms()+ms+3000;
+        publish("moving","激光关闭，正在移向 "+std::string(cfg.name(belt))+" 带");
     }
     void tick_move(const Value& r,Tick now) {
         const auto& m=r["motor"];
@@ -354,6 +422,13 @@ struct Inspection::Impl {
                 try { if (enabled && !closing && !rt.shutdown_requested()) tick(); }
                 catch (const std::exception& e) { fail(std::string("巡检异常：")+e.what()); }
             }
+            if (!enabled) {
+                std::lock_guard<std::mutex> step(step_mutex);
+                if (!enabled && preview_until) {
+                    if (monotonic_ms()>=preview_until) { close_input();preview_until=0; }
+                    else read_feed(true);
+                }
+            }
             std::this_thread::sleep_for(50ms);
         }
     }
@@ -378,6 +453,67 @@ bool Inspection::active() const {return impl_->enabled || impl_->ending;}
 json::Value Inspection::status() const {
     std::lock_guard<std::mutex> l(impl_->snapshot_mutex);return impl_->snapshot;
 }
+libs::Result<json::Value> Inspection::calibration(const Value& args) {
+    auto& x=*impl_;
+    if (active()) return problem("请先在主界面停止巡检，再进入标定");
+    std::lock_guard<std::mutex> step(x.step_mutex);
+    if (active() || x.closing || x.rt.shutdown_requested()) return problem("当前不可标定");
+    const auto& op=args["action"].as_string();
+    const auto r=x.rt.device_readings();const auto now=monotonic_ms();
+    const auto& motor=r["motor"];const auto& dist=r["rangefinder"];
+    auto out=json::object();
+    out.set("station_id",x.rt.config().station_id);
+    out.set("laser_off",laser_off(r,now));
+    out.set("stopped",motor["stopped"].as_bool() && recent(motor,now,800));
+    out.set("input_word",motor["input_word"]);
+    if (out["stopped"].as_bool()) out.set("last_jog",motor["last_jog"]);
+    if (recent(dist,now,2200) && dist["distance_mm"].is_number() && dist["opened"].as_bool()) {
+        out.set("distance_mm",dist["distance_mm"]);out.set("sample_counter",dist["sample_counter"]);
+        out.set("observed_ms",dist["observed_ms"]);
+    }
+    if (op=="load") {
+        std::ifstream file(x.path,std::ios::binary);std::ostringstream bytes;bytes<<file.rdbuf();Value c=json::object();
+        if (file && (!json::parse(bytes.str(),c).ok || !c.is_object())) return problem("巡检配置损坏，未覆盖原文件");
+        out.set("config",c);
+    } else if (op=="save" || op=="listen") {
+        if (x.rt.measurement()->running() || motor["jog_requested"].as_bool() || motor["stop_pending"].as_bool())
+            return problem("请先停止测量和点动");
+        Value c=args["config"];
+        if (!c.is_object() || c["layout_version"].as_number()!=3) return problem("缺少三点标定参数");
+        Config draft;draft.parse(c,x.rt.config());
+        if (op=="listen" && !draft.network) return problem("请填写本机和来料源 IPv4、UDP 端口与有效期");
+        if (op=="save") {
+            // Save a partial calibration without arming the machine, even across reboots.
+            x.persist_hold("calibration");
+            if (!std::filesystem::exists(x.hold)) return problem("不能保存静止调参状态");
+            const auto temp=x.path+".tmp";
+            std::ofstream f(temp,std::ios::binary|std::ios::trunc); f<<json::stringify(c,2);f.close();
+            if (!f || !MoveFileExW(std::filesystem::u8path(temp).c_str(),std::filesystem::u8path(x.path).c_str(),
+                    MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) return problem("无法保存标定文件");
+            out.set("missing",draft.missing);
+        }
+        x.close_input();x.cfg=draft;x.next_bind=0;x.preview_until=0;
+        if (op=="listen") {
+            x.read_feed(true);
+            if (x.socket_==INVALID_SOCKET) return problem("无法监听该地址，请检查本机 IP 和端口占用");
+            x.preview_until=now+5000;
+        } else {
+            x.signal=-1;x.position=x.target=0;
+            x.publish("idle",x.cfg.missing.empty()?"标定已保存，等待本机启用":"标定待完成："+x.cfg.missing);
+        }
+    } else if (op=="unlisten") {
+        x.close_input();x.preview_until=0;
+    } else if (op!="live") return problem("未知标定操作");
+    if (x.preview_until>now) {
+        x.preview_until=now+5000;
+        out.set("listening",x.socket_!=INVALID_SOCKET);
+        out.set("feed_mask",x.feed.current(now));out.set("test",x.test_feed.load());
+        out.set("sent_ms",double(x.feed.stamp));
+        out.set("point",x.cfg.endpoint(motor));
+    }
+    return out;
+}
+
 libs::VoidResult Inspection::enable() {
     auto& x=*impl_; std::lock_guard<std::mutex> step(x.step_mutex);
     if (x.closing || !x.worker.joinable() || x.rt.shutdown_requested()) return problem("巡检服务未启动");
@@ -385,8 +521,10 @@ libs::VoidResult Inspection::enable() {
     if (x.rt.measurement()->running() || x.rt.measurement()->stop_unconfirmed() ||
         x.rt.motor_status()["jog_requested"].as_bool() || x.rt.motor_status()["stop_pending"].as_bool())
         return problem("请先停止手动作业并核对停机状态");
+    x.close_input();x.preview_until=0;
     x.cfg=Config{};x.cfg.read(x.path,x.rt.config());
     if (!x.cfg.automatic) return problem("请完成现场巡检配置后再启用");
+    if (x.cfg.calibrated && !x.cfg.missing.empty()) return problem("标定未完成："+x.cfg.missing);
     std::filesystem::remove(x.hold);x.begin();return {};
 }
 libs::VoidResult Inspection::stop() {

@@ -32,4 +32,30 @@ CASE(dwell_includes_waits_but_collection_excludes_them); {
     s.frame(1,true,2000);s.frame(5000,true,2000);s.frame(5100,false,2000);s.frame(5200,true,2000);
     CHECK_EQ(s.rejected,1u);CHECK_EQ(s.acquired,0);
 }
+CASE(three_points_are_distinct_from_feed_bits); {
+    Layout l; l.role[0]=2;l.role[1]=4;l.role[2]=1;
+    CHECK(l.needs_c()); CHECK_EQ(l.map_feed(1),4);CHECK_EQ(l.map_feed(2),1);CHECK_EQ(l.map_feed(4),2);
+    CHECK_EQ(l.map_feed(3),5);CHECK_EQ(l.map_feed(-1),-1);CHECK_EQ(l.map_feed(0),0);
+    l.sensor[0]=2;l.sensor[1]=4;l.sensor[2]=8;
+    CHECK_EQ(l.locate(2),1);CHECK_EQ(l.locate(4),2);CHECK_EQ(l.locate(8),3);
+    CHECK_EQ(l.locate(0),0);CHECK_EQ(l.locate(6),0);
+    l.active_low=true;CHECK_EQ(l.locate(6),3);CHECK_EQ(l.locate(14),0);
+    l.duration[0][1]=1250;l.duration[1][0]=1400;
+    CHECK_EQ(l.travel(1,2),1250);CHECK_EQ(l.travel(2,1),1400);CHECK_EQ(l.travel(1,3),0);
+    Policy p;p.empty[2]=550;p.valid_min[2]=460;p.valid_max[2]=540;
+    CHECK(p.measurable(3,530));CHECK(!p.measurable(3,455));CHECK(!p.measurable(3,531));
+    Schedule s; s.arrive(1,7,0);CHECK_EQ(s.select(7,1,p.dwell_ms,p),2);
+    s.arrive(2,7,0);CHECK_EQ(s.select(7,2,p.dwell_ms,p),3);
+    s.arrive(3,7,0);CHECK_EQ(s.select(7,3,p.dwell_ms,p),1);
+    CHECK_EQ(s.select(4,3,0,p),3);CHECK_EQ(s.select(5,2,0,p),3);
+    CHECK_EQ(s.select(6,1,0,p),2);CHECK_EQ(s.select(4,1,0,p),3);
+}
+CASE(test_packets_do_not_arm_production); {
+    Feed f; auto v=json::object();v.set("station_id","sim");v.set("sent_ms",9000);v.set("A",false);v.set("B",true);
+    CHECK(!f.accept(v,"sim",9000,1,1000,true));v.set("C",true);v.set("test",true);
+    CHECK(!f.accept(v,"sim",9000,1,1000,true)); CHECK_EQ(f.current(1),-1);
+    CHECK(f.accept(v,"sim",9000,1,1000,true,true));CHECK_EQ(f.current(1),6);
+    v.set("sent_ms",9100);v.set("test",false);CHECK(f.accept(v,"sim",9100,101,1000,true));
+    CHECK_EQ(f.current(1101),-1);
+}
 TEST_MAIN_RETURN()

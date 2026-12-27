@@ -30,6 +30,7 @@
 #include <QVBoxLayout>
 
 #include "parameter_page.hpp"
+#include "calibration_dialog.hpp"
 #include "device_status_page.hpp"
 #include "help_page.hpp"
 #include "theme.hpp"
@@ -118,6 +119,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
     pages_ = new QStackedWidget(central);
     param_page_ = new ParameterPage(pages_);
+    auto* calibrate=param_page_->findChild<QPushButton*>(QStringLiteral("calibrationOpen"));
+    connect(calibrate,&QPushButton::clicked,this,[this]{
+        if (state_poller_ && state_poller_->snapshot().inspection.value("active").toBool()) {
+            set_banner(QStringLiteral("请先在实时光谱页停止巡检，再标定测点。"),Level::Warn);return;
+        }
+        auto* dialog=new CalibrationDialog(client_,this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->open();
+    });
     connect(param_page_, &ParameterPage::save_requested, this, &MainWindow::on_param_save_requested);
     connect(param_page_, &ParameterPage::reload_requested, this, &MainWindow::on_param_reload_requested);
     connect(param_page_, &ParameterPage::air_read_requested, this, &MainWindow::read_air_parameters);

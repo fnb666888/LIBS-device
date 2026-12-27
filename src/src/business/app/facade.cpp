@@ -160,6 +160,7 @@ std::vector<std::string> BusinessFacade::commands() {
         "health",
         "shutdown",
         "inspection",
+        "calibration",
         "measurement_start",
         "measurement_stop",
         "measurement_status",
@@ -219,8 +220,12 @@ Response BusinessFacade::handle(const std::string& command, const json::Value& a
         (command=="device_diagnostics" && (action=="test_indicator" || action=="set_air_mode" || action=="set_air_power" || action=="apply_air_conditioner")) ||
         (command=="device_connection_config" && action=="save");
     std::unique_lock<std::mutex> lock(runtime_.operator_mutex(),std::defer_lock);
-    if (manual || (command=="inspection" && action!="status") || command=="measurement_stop" ||
+    if (command=="calibration" || manual || (command=="inspection" && action!="status") || command=="measurement_stop" ||
         (command=="motor" && action=="stop")) lock.lock();
+    if (inspection && command=="calibration") {
+        auto r=inspection->calibration(args);
+        return r ? Response::success(r.value()) : Response::failure(r.error());
+    }
     if (manual && inspection && inspection->active()) return Response::failure(libs::Error::make(
         libs::ErrorKind::device,"inspection_active","自动巡检值守中，请先停止巡检再进行手动操作"));
     if (inspection && command=="inspection") {

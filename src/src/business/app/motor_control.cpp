@@ -88,6 +88,7 @@ void Runtime::publish_motor(const libs::Result<Su300Status>& status) {
     data.set("configured", json::Value(config_.motor.connection.serial.enabled));
     data.set("opened", json::Value(devices_.motor() != nullptr));
     data.set("control_enabled", json::Value(config_.motor.jog_ms != 0));
+    if (last_jog_.has("elapsed_ms")) data.set("last_jog",last_jog_);
     data.set("jog_ms", json::Value(static_cast<double>(config_.motor.jog_ms)));
     data.set("jog_requested", json::Value(motor_jog_.has_value()));
     data.set("stop_pending", json::Value(motor_stop_pending_));
@@ -140,10 +141,17 @@ void Runtime::log_motor_jog(const std::string& message, const libs::Result<Su300
 }
 
 libs::VoidResult Runtime::stop_motor_locked(libs::devices::Su300& drive) {
+    if (motor_jog_ && motor_jog_confirmed_ && motor_jog_error_.empty()) {
+        last_jog_.set("direction",jog_direction_);
+        last_jog_.set("requested_ms",double(jog_command_ms_));
+        last_jog_.set("elapsed_ms",double(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-motor_started_).count()));
+        last_jog_.set("at_ms",double(wall_clock_ms()));
+    }
     motor_jog_.reset();
     motor_stop_pending_ = true;
     const auto result = drive.stop();
     motor_stop_retry_ = !result.ok();
+    if (!result) last_jog_=json::object();
     motor_watchdog_quiet_until_ = motor_stop_retry_ && motor_watchdog_armed_
         ? Clock::now() + std::chrono::milliseconds(1100) : Clock::time_point{};
     return result;
@@ -317,6 +325,10 @@ libs::Result<json::Value> Runtime::motor_command(const std::string& action, std:
     motor_jog_confirmed_ = false;
     const unsigned duration = duration_ms.value_or(config_.motor.jog_ms);
     const auto started = Clock::now();
+    motor_started_=started;
+    jog_direction_=action;
+    jog_command_ms_=duration;
+    last_jog_=json::object();
     motor_deadline_ = started + std::chrono::milliseconds(duration);
     motor_feedback_deadline_ = started + kJogStartupConfirmation;
     publish_motor(status);

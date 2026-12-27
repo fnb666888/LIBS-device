@@ -55,9 +55,12 @@ int main(int argc, char** argv) {
         const QString size = qEnvironmentVariable("LIBS_UI_SHOT_SIZE");
         const auto dimensions = size.split(QLatin1Char('x'));
         if (dimensions.size() == 2) window.resize(dimensions[0].toInt(), dimensions[1].toInt());
-        if (page == QLatin1String("parameter") || page == QLatin1String("parameter_advanced") ||
+        if (page == QLatin1String("calibration") || page == QLatin1String("parameter") || page == QLatin1String("parameter_advanced") ||
             page == QLatin1String("parameter_connections"))
             QMetaObject::invokeMethod(&window, "show_parameter_page", Qt::DirectConnection);
+        if (page == QLatin1String("calibration")) QTimer::singleShot(1200,[&window]{
+            if(auto* b=window.findChild<QPushButton*>("calibrationOpen")) b->click();
+        });
         if (page == QLatin1String("device_status"))
             QMetaObject::invokeMethod(&window, "show_device_status_page", Qt::DirectConnection);
         if (page == QLatin1String("help"))
@@ -65,7 +68,8 @@ int main(int argc, char** argv) {
         int delay = qEnvironmentVariableIntValue("LIBS_UI_SHOT_DELAY_MS");
         if (delay <= 0) delay = 2500;   // 没设或设坏了都用 2.5s
         QTimer::singleShot(delay, [&window, &shot] {
-            window.grab().save(shot);
+            auto* dialog=QApplication::activeModalWidget();
+            (dialog?dialog->grab():window.grab()).save(shot);
             QCoreApplication::exit(0);
         });
     }

@@ -199,6 +199,10 @@ private:
     std::chrono::steady_clock::time_point motor_deadline_{};
     std::chrono::steady_clock::time_point motor_feedback_deadline_{};
     bool motor_jog_confirmed_ = false;
+    std::chrono::steady_clock::time_point motor_started_{};
+    unsigned jog_command_ms_ = 0;
+    std::string jog_direction_;
+    json::Value last_jog_ = json::object();
     std::string motor_jog_error_;
     std::chrono::steady_clock::time_point motor_watchdog_quiet_until_{};
     std::optional<std::uint16_t> motor_watchdog_restore_;

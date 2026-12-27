@@ -13,16 +13,31 @@ class Runtime;
 namespace inspection {
 using Tick = std::int64_t;
 struct Policy {
-    int empty[2]{};
+    int empty[3]{};
+    int valid_min[3]{}, valid_max[3]{};
     int min_distance = 0, max_distance = 0;
     Tick round_ms = 900000, dwell_ms = 1800000;
     bool measurable(int belt, int mm) const {
-        if (belt < 1 || belt > 2 || mm < min_distance || mm > max_distance) return false;
+        if (belt < 1 || belt > 3 || mm <= 0) return false;
+        const int low = valid_min[belt-1] ? valid_min[belt-1] : min_distance;
+        const int high = valid_max[belt-1] ? valid_max[belt-1] : max_distance;
+        if (mm < low || mm > high) return false;
         int h = empty[belt-1] - mm;
         return h >= 20 && h <= 100;
     }
 };
-// 0 = 无目标，1 = A，2 = B，3 = 均来料。位置仅取自实际反馈。
+// 机械测点编号 1..3。网络位掩码与测点位掩码分开，备用点不接收来料。
+constexpr int point_bit(int point) { return point>=1 && point<=3 ? 1<<(point-1) : 0; }
+struct Layout {
+    int role[3]{1,2,0}; // 1=A, 2=B, 4=C, 0=备用
+    unsigned sensor[3]{};
+    int duration[3][3]{};
+    bool active_low=false;
+    int map_feed(int mask) const;
+    int locate(unsigned inputs) const;
+    int travel(int from,int to) const;
+    bool needs_c() const;
+};
 struct Schedule {
     int belt = 0;
     Tick dual_since = -1, acquired = 0, previous_frame = -1;
@@ -36,7 +51,7 @@ struct Schedule {
 struct Feed {
     int mask = -1;
     Tick stamp = 0, until = 0;
-    bool accept(const json::Value& packet, const std::string& station, Tick wall, Tick now, Tick ttl);
+    bool accept(const json::Value& packet, const std::string& station, Tick wall, Tick now, Tick ttl, bool three=false, bool preview=false);
     int current(Tick now) const { return now < until ? mask : -1; }
 };
 } // namespace inspection
@@ -50,6 +65,7 @@ public:
     void shutdown();
     bool active() const;
     json::Value status() const;
+    libs::Result<json::Value> calibration(const json::Value& args);
     libs::VoidResult enable();
     libs::VoidResult stop();
 private:
