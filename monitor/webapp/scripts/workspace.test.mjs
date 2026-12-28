@@ -11,6 +11,8 @@ document.body.innerHTML = '<div id="app"></div>';
 const jobs = [],
   requests = [];
 const t = 1800000000;
+let liveSample,
+  expired = false;
 let latest = t,
   refresh;
 const original = globalThis.setInterval;
@@ -42,7 +44,7 @@ globalThis.fetch = async (path, opts) => {
   const url = new URL(path, win.location.href);
   assert.equal(opts.headers['X-Libs-Monitor'], 'local');
   const start = Number(url.searchParams.get('start')) || latest,
-    frame_id = 'demo:' + start,
+    frame_id = url.searchParams.has('live_at') ? 'demo:live:' + liveSample : 'demo:' + start,
     body = opts.body ? JSON.parse(opts.body) : null;
   const records = [
     { id: 'laser', text: '{"work_state":0}' },
@@ -69,6 +71,34 @@ globalThis.fetch = async (path, opts) => {
       data = { windows: [latest, t, t - 1800] };
       break;
     case 'status':
+      if (liveSample && url.searchParams.has('current')) {
+        data = {
+          station: 'demo',
+          live: true,
+          fresh: !expired,
+          sample_at: liveSample,
+          link: { state: 'received' },
+          report: expired
+            ? undefined
+            : {
+                start: latest,
+                id: 'demo:live:' + liveSample,
+                latest: {
+                  ...latestSample,
+                  at: liveSample,
+                  status: {
+                    ...latestSample.status,
+                    running: true,
+                    inspection: { phase: 'idle', position_state: 'at_B' },
+                  },
+                },
+                samples: 1,
+                state: 'normal',
+                issues: {},
+              },
+        };
+        break;
+      }
       data = {
         station: 'demo',
         link: { state: 'received' },
@@ -113,6 +143,14 @@ globalThis.fetch = async (path, opts) => {
       };
       break;
     case 'ask':
+      if (body.live_at) {
+        data = {
+          mode: 'reading',
+          frame_id: 'demo:live:' + body.live_at,
+          paragraphs: [{ text: '当前已到 B 带。', cites: ['inspection'] }],
+        };
+        break;
+      }
       if (body.question === '已在焦点吗？') {
         data = {
           mode: 'physics',
@@ -285,6 +323,28 @@ test('对话固定观测、证据选择、可复用工具、现场记录与换�
     await tick();
     assert.equal(document.getElementById('key').value, 'dummy');
     assert.equal(requests.filter((x) => x.path === 'model-provider').length, 1);
+    liveSample = latest + 123;
+    click('page:watch');
+    await tick();
+    assert.match(document.body.textContent, /在 B 带/);
+    input('question', '现在位置？');
+    click('send');
+    await tick();
+    assert.equal(asks().at(-1).live_at, liveSample);
+    assert.equal(asks().at(-1).start, undefined);
+    liveSample += 60;
+    await refresh();
+    await tick();
+    input('question', '现在位置？');
+    click('send');
+    await tick();
+    assert.equal(asks().at(-1).live_at, liveSample);
+    expired = true;
+    click('page:watch');
+    await tick();
+    assert.match(document.body.textContent, /当前快照已过期/);
+    assert.doesNotMatch(document.getElementById('inside').textContent, /COM98/);
+    assert.ok(find('send').disabled);
   } finally {
     await win.happyDOM.close();
   }

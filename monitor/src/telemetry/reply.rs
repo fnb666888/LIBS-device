@@ -324,6 +324,89 @@ fn answer(e: &Entry, text: String, ids: &[&str]) -> Value {
     json!({"frame_id":e.report.id,"at":now(),"mode":"reading","paragraphs":paragraphs,"investigations":[],"rejected":0})
 }
 
+pub(super) fn live_status(e: &Entry, q: &Ask) -> Option<Value> {
+    let s = &e.report.latest;
+    let query = q.question.trim().trim_end_matches(['？', '?', '。']);
+    let key = ["现在", "当前", "目前", "最新"]
+        .iter()
+        .find_map(|p| query.strip_prefix(p))
+        .unwrap_or(query)
+        .trim_start_matches('的');
+    let overview = matches!(
+        key,
+        "设备状态"
+            | "设备状态怎么样"
+            | "设备状态如何"
+            | "整机状态"
+            | "巡检状态"
+            | "巡检状态怎么样"
+            | "仪器状态"
+            | "仪器状态怎么样"
+            | "在巡检吗"
+            | "在检测吗"
+            | "仪器在做什么"
+            | "业务状态"
+            | "运行状态"
+    );
+    let position = matches!(
+        key,
+        "在哪条带" | "仪器在哪条带" | "在哪个位置" | "仪器位置" | "位置" | "在哪条带上"
+    );
+    let feed = matches!(key, "哪条带来料" | "有料吗" | "有来料吗" | "来料状态");
+    if !overview && !position && !feed {
+        return None;
+    }
+    let v = &s.status["inspection"];
+    let pos = match v["position_state"].as_str() {
+        Some("at_A") => "已到 A 带",
+        Some("at_B") => "已到 B 带",
+        Some("moving_A_to_B") => "正从 A 带移向 B 带",
+        Some("moving_B_to_A") => "正从 B 带移向 A 带",
+        _ => "位置未确认",
+    };
+    let material = match v["feed_mask"].as_i64() {
+        Some(0) => "两带无来料",
+        Some(1) => "A 带报来料",
+        Some(2) => "B 带报来料",
+        Some(3) => "两带都报来料",
+        _ => "来料信号未知",
+    };
+    let phase = match v["phase"].as_str() {
+        Some("idle") => "自动巡检已停用",
+        Some("setup") => "巡检等待配置",
+        Some("waiting_feed") => "巡检待料",
+        Some("waiting_position") => "等待到位反馈",
+        Some("waiting_signal") => "等待来料信号",
+        Some("waiting_range") => "等待新测距",
+        Some("waiting_material") => "料层或距离超窗",
+        Some("moving") => "正在换带",
+        Some("preparing") => "测量准备中",
+        Some("measuring") => "检测作业中",
+        Some("fault") => "巡检异常停止",
+        Some("round_end") => "本轮结束",
+        Some("starting") => "巡检启动中",
+        _ => "巡检状态未知",
+    };
+    let capture = match s.measurement["running"].as_bool() {
+        Some(true) => "测量作业运行中",
+        Some(false) => "未在采集",
+        _ => "采集状态未知",
+    };
+    let text = if s.status["running"] != true {
+        "本次未读到工控机业务状态，不能确认设备当前状态。".into()
+    } else if position {
+        format!("{pos}。")
+    } else if feed {
+        format!("{material}。网络信号不等同于现场判矿。")
+    } else {
+        format!("{phase}，{capture}。{pos}，{material}。")
+    };
+    let mut val = answer(e, text, &["inspection", "measurement", "cache"]);
+    val["sample_at"] = json!(s.at);
+    val["sources"] = json!({"inspection":context::reading_source(v),"measurement":context::reading_source(&s.measurement),"cache":format!("业务进程：{}",s.status["running"])});
+    Some(val)
+}
+
 // Exact, unambiguous lookups never require a language model. Leave comparisons,
 // compound questions, diagnosis and references to the normal evidence path.
 pub(super) fn reading(e: &Entry, req: &Ask, kind: &Question) -> Option<Value> {

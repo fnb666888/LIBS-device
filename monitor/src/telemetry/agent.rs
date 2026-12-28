@@ -116,6 +116,17 @@ fn inspect(cfg: &Config, s: &Sample, prev: Option<&Sample>) -> Check {
     };
     let st = &s.status;
     let diag = &s.diagnostics;
+    let inspection = &st["inspection"];
+    if inspection["phase"] == "fault" {
+        c.add(
+            "inspection",
+            "STOPPED",
+            "fault",
+            "巡检因异常停止",
+            "工控机巡检状态为 fault",
+            "查看工控机停机记录和两侧反馈",
+        );
+    }
     let intensity = &diag["intensity"];
     if intensity["opened"] == true || intensity["alarm"] == true {
         c.add(
@@ -438,6 +449,14 @@ fn inspect(cfg: &Config, s: &Sample, prev: Option<&Sample>) -> Check {
 }
 
 pub(super) fn analyze(cfg: &Config, f: &Frame, before: Option<&Report>) -> Report {
+    analyze_window(cfg, f, before, false)
+}
+
+pub(super) fn current(cfg: &Config, f: &Frame) -> Report {
+    analyze_window(cfg, f, None, true)
+}
+
+fn analyze_window(cfg: &Config, f: &Frame, before: Option<&Report>, live: bool) -> Report {
     let mut prev = before.map(|r| &r.latest);
     let mut issues = before.map(|r| r.issues.clone()).unwrap_or_default();
     issues.retain(|_, x| !x.recovered);
@@ -482,7 +501,7 @@ pub(super) fn analyze(cfg: &Config, f: &Frame, before: Option<&Report>) -> Repor
         prev = Some(s);
     }
     let latest = f.samples.last().expect("validated nonempty frame").clone();
-    let missing_minutes = 30 - f.samples.len();
+    let missing_minutes = if live { 0 } else { 30 - f.samples.len() };
     let mut state = "normal";
     let mut text = "已上报的监测项未见异常";
     let has = |kind: &str| {
@@ -512,13 +531,21 @@ pub(super) fn analyze(cfg: &Config, f: &Frame, before: Option<&Report>) -> Repor
         state = "recovered";
         text = "本时段曾有异常，后续采样已恢复"
     }
-    let summary = format!(
-        "{text}。本帧 {}/30 个快照，{} 项异常记录。",
-        f.samples.len(),
-        issues.len()
-    );
+    let summary = if live {
+        format!("{text}。按最新分钟快照判定。")
+    } else {
+        format!(
+            "{text}。本帧 {}/30 个快照，{} 项异常记录。",
+            f.samples.len(),
+            issues.len()
+        )
+    };
     Report {
-        id: f.id(),
+        id: if live {
+            format!("{}:live:{}", f.station, latest.at)
+        } else {
+            f.id()
+        },
         start: f.start,
         state: state.into(),
         samples: f.samples.len(),

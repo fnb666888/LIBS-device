@@ -111,10 +111,34 @@ async fn collect(at: i64) -> Sample {
             "stop_confirmation",
             "stop_error",
             "prediction",
+            "inspection",
             "log_records",
             "wall_clock_ms",
         ],
     );
+    if let Some(state) = status.get_mut("inspection") {
+        *state = select(
+            state,
+            &[
+                "active",
+                "phase",
+                "position_state",
+                "position",
+                "from_belt",
+                "target",
+                "feed_mask",
+                "round",
+                "visit",
+                "frames",
+                "failed",
+                "acquired_ms",
+                "remaining_ms",
+                "round_ms",
+                "dwell_ms",
+                "setup_missing",
+            ],
+        );
+    }
     if let Some(p) = status.get_mut("prediction") {
         *p = select(
             p,
@@ -313,7 +337,10 @@ pub(super) async fn run(dir: PathBuf, station: String, token: String) -> Result<
             if let Some(i) = sample.diagnostics.get("intensity") {
                 host["intensity"] = i.clone();
             }
-            let msg = json!({"station":station,"at":at,"ipc":host});
+            // Distinct from the half-hour outbox: one read-only sample, no raw spectra or setpoints.
+            let mut current = sample.clone();
+            current.settings = select(&sample.settings, &["readiness"]);
+            let msg = json!({"station":station,"at":at,"ipc":host,"sample":current});
             let client = preview_client.clone();
             let url = ipc_url.clone();
             let key = preview_token.clone();

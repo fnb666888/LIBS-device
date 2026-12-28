@@ -246,6 +246,17 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "current",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1
+              ]
+            },
+            "description": "读取当前设备快照。fresh=false 时不提供 report；不传 current 时读取归档。"
           }
         ]
       }
@@ -342,6 +353,10 @@
                   },
                   "ipc": {
                     "type": "object"
+                  },
+                  "sample": {
+                    "type": "object",
+                    "description": "可选，同分钟只读设备快照和巡检状态，单独更新 current.json，不生成正式归档或补传回执。"
                   }
                 }
               }
@@ -370,6 +385,12 @@
           },
           "401": {
             "description": "未获授权"
+          },
+          "409": {
+            "description": "当前快照已更新，请刷新"
+          },
+          "503": {
+            "description": "尚无当前快照或已经过期"
           }
         },
         "requestBody": {
@@ -408,13 +429,18 @@
                       "maxLength": 100
                     },
                     "description": "工程师选中的观测记录或 fault:编号。服务器从指定窗口及故障库取证并核对引用。"
+                  },
+                  "live_at": {
+                    "type": "integer",
+                    "format": "int64",
+                    "description": "固定当次设备快照的采样时间（秒）；与 start 互斥。"
                   }
                 }
               }
             }
           }
         },
-        "description": "普通读数优先从所选时段末次有效字段直接回答（mode=reading，sample_at 为采样时间，不回填历史值）。分析问题返回带引用的 paragraphs，show_checks 与 detailed 决定是否展开检查项和说明。非本问题的工单和排查列表不作为默认正文。 对已覆盖的测量边界问题，mode=physics 返回 assessment（finding、boundary、next、discriminate、cites、route），分别记录观测、不可推断结论、下一步、结果分支、依据与图谱路径。开放式模型回答 conflicts 记录被拒段落的类别，不是概率。"
+        "description": "未指定 start 时核对当前快照，指定 start 时核对已归档的半小时。普通读数优先从所选时段末次有效字段直接回答（mode=reading，sample_at 为采样时间，不回填历史值）。分析问题返回带引用的 paragraphs，show_checks 与 detailed 决定是否展开检查项和说明。非本问题的工单和排查列表不作为默认正文。 对已覆盖的测量边界问题，mode=physics 返回 assessment（finding、boundary、next、discriminate、cites、route），分别记录观测、不可推断结论、下一步、结果分支、依据与图谱路径。开放式模型回答 conflicts 记录被拒段落的类别，不是概率。"
       }
     },
     "/v1/analysis": {
@@ -694,6 +720,12 @@
           },
           "401": {
             "description": "未获授权"
+          },
+          "409": {
+            "description": "当前快照已更新，请刷新"
+          },
+          "503": {
+            "description": "尚无当前快照或已经过期"
           }
         },
         "parameters": [
@@ -711,6 +743,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "live_at",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "与当前快照 sample_at 一致，按同一次观读取证。"
           }
         ]
       }

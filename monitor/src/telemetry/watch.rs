@@ -208,11 +208,52 @@ async fn ingest(
 #[derive(Deserialize, Default)]
 struct Selection {
     start: Option<i64>,
+    current: Option<u8>,
+}
+// A heartbeat proves neither the presence nor the validity of a device measurement.
+const LIVE_AGE: u64 = 100;
+fn fresh(e: &Entry, t: i64) -> bool {
+    let at = e.report.latest.at;
+    at <= t + 10
+        && e.received <= t + 10
+        && t.abs_diff(at) <= LIVE_AGE
+        && t.abs_diff(e.received) <= LIVE_AGE
+}
+fn live_entry(w: &Watch, expected: i64) -> std::result::Result<Entry, (StatusCode, String)> {
+    let e: Entry = read(&w.dir.join("current.json")).map_err(|_| {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "尚无当前设备快照".to_string(),
+        )
+    })?;
+    if !fresh(&e, now()) {
+        return Err((
+            StatusCode::SERVICE_UNAVAILABLE,
+            "设备快照已过期，请等待新采样".into(),
+        ));
+    }
+    if expected != 0 && e.report.latest.at != expected {
+        return Err((StatusCode::CONFLICT, "当前快照已更新，请刷新后重试".into()));
+    }
+    Ok(e)
 }
 async fn snapshot(State(w): State<Shared>, Query(sel): Query<Selection>) -> Api {
     let latest = *w.latest.lock().await;
     let selected = sel.start.or(latest);
     let mut out = json!({"station":w.station,"link":w.link(latest,now()),"cloud_enabled":w.cloud_enabled(),"auto_review":w.automatic(),"at":now()});
+    if sel.current == Some(1) && sel.start.is_none() {
+        out["live"] = json!(true);
+        out["fresh"] = json!(false);
+        if let Ok(e) = read::<Entry>(&w.dir.join("current.json")) {
+            out["received"] = json!(e.received);
+            out["sample_at"] = json!(e.report.latest.at);
+            if fresh(&e, now()) {
+                out["fresh"] = json!(true);
+                out["report"] = json!(e.report);
+            }
+        }
+        return Ok(Json(out));
+    }
     if sel.start.is_none()
         && let Ok(v) = read::<Value>(&w.dir.join("ipc.json"))
     {
@@ -259,10 +300,15 @@ async fn frame(State(w): State<Shared>, Param(t): Param<i64>) -> Api {
 #[derive(Deserialize)]
 struct Inspect {
     start: Option<i64>,
+    live_at: Option<i64>,
     #[serde(default)]
     question: String,
 }
 async fn inspect(State(w): State<Shared>, Query(sel): Query<Inspect>) -> Api {
+    if let Some(at) = sel.live_at {
+        let e = live_entry(&w, at)?;
+        return Ok(Json(context::build(&w, &e, &sel.question).view(&e)));
+    }
     let start = sel
         .start
         .or(*w.latest.lock().await)
@@ -276,7 +322,13 @@ async fn model(w: &Watch, e: &Entry, q: &str, mut ctx: context::Context) -> Resu
     let provider = w.provider();
     let key = provider.ready(w)?;
     let rows = ctx.rows;
-    let prompt = format!("仅分析指定半小时的观测，不能当作实时状态。{q}");
+    let prompt = if e.report.id.contains(":live:") {
+        format!(
+            "按标注的当前采样时刻分析仪器。旧归档仅作背景；缺项说未知。区分值守服务、巡检任务、来料、到位、出光与采集。{q}"
+        )
+    } else {
+        format!("仅分析指定半小时的观测，不能当作实时状态。{q}")
+    };
     let (mut paragraphs, dropped, rankings) =
         crate::s2::ask(&provider.config, &key, &prompt, &rows).await?;
     let mut conflicts = Vec::new();
@@ -306,6 +358,7 @@ async fn model(w: &Watch, e: &Entry, q: &str, mut ctx: context::Context) -> Resu
 #[derive(Deserialize)]
 struct Ask {
     start: Option<i64>,
+    live_at: Option<i64>,
     question: String,
     #[serde(default)]
     previous_questions: Vec<String>,
@@ -327,13 +380,21 @@ async fn ask(State(w): State<Shared>, Json(q): Json<Ask>) -> Api {
         return Err((StatusCode::BAD_REQUEST, "问题或上下文长度不正确".into()));
     }
     let latest = *w.latest.lock().await;
-    let t = q
-        .start
-        .or(latest)
-        .ok_or((StatusCode::NOT_FOUND, "尚未收到回传帧".into()))?;
-    let e = w
-        .load(t)
-        .map_err(|_| (StatusCode::NOT_FOUND, "无该时段记录".into()))?;
+    let e = if let Some(start) = q.start {
+        if q.live_at.is_some() {
+            return Err((StatusCode::BAD_REQUEST, "不能同时选择历史与当前快照".into()));
+        }
+        w.load(start)
+            .map_err(|_| (StatusCode::NOT_FOUND, "无该时段记录".into()))?
+    } else {
+        live_entry(&w, q.live_at.unwrap_or_default())?
+    };
+    if e.report.id.contains(":live:")
+        && let Some(mut answer) = reply::live_status(&e, &q)
+    {
+        answer["link"] = w.link(latest, now());
+        return Ok(Json(answer));
+    }
     let kind = reply::Question::parse(&q);
     let link = w.link(latest, now());
     if let Some(mut answer) = reply::reading(&e, &q, &kind) {
@@ -516,6 +577,45 @@ async fn host_heartbeat(State(w): State<Shared>, Json(m): Json<Value>) -> Api {
     let _lock = w.latest.lock().await;
     let file = w.dir.join("ipc.json");
     if !read::<Value>(&file).is_ok_and(|v| v["at"].as_i64().unwrap_or_default() >= at) {
+        let current = w.dir.join("current.json");
+        if let Some(raw) = m.get("sample") {
+            let sample: Sample = serde_json::from_value(raw.clone())
+                .map_err(|_| (StatusCode::BAD_REQUEST, "当前快照格式错误".to_string()))?;
+            if sample.at != at
+                || sample.diagnostics["ipc"]["businessd_reachable"]
+                    != m["ipc"]["businessd_reachable"]
+            {
+                return Err((StatusCode::BAD_REQUEST, "快照与心跳不一致".into()));
+            }
+            let mut f = Frame {
+                schema: SCHEMA.into(),
+                station: w.station.clone(),
+                start: window(at),
+                samples: vec![sample],
+            };
+            f.validate().map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+            // Keep only contiguous observations in the current, unarchived half-hour. No carry-forward of values.
+            if let Ok(prev) = read::<Entry>(&current)
+                && prev.frame.start == f.start
+                && prev.report.latest.at / 60 + 1 == at / 60
+            {
+                let mut samples = prev.frame.samples;
+                samples.append(&mut f.samples);
+                f.samples = samples;
+            }
+            let report = agent::current(&w.cfg, &f);
+            save(
+                &current,
+                &Entry {
+                    received: t,
+                    frame: f,
+                    report,
+                },
+            )
+            .map_err(io)?;
+        } else if current.exists() {
+            fs::remove_file(current).map_err(|e| io(e.to_string()))?;
+        }
         save(&file, &json!({"at":at,"received":t,"ipc":m["ipc"]})).map_err(io)?;
     }
     Ok(Json(json!({"accepted":true,"at":at})))
@@ -658,6 +758,22 @@ pub(super) async fn serve(cfg: Config, dir: PathBuf, station: String, token: Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stale_measurement_cannot_become_live_just_by_arriving_late() {
+        let f = super::super::tests::clean();
+        let cfg = Config::load(Path::new("config/libs-dx.toml")).unwrap();
+        let report = agent::current(&cfg, &f);
+        let now = report.latest.at;
+        let mut e = Entry {
+            received: now,
+            report,
+            frame: f,
+        };
+        assert!(fresh(&e, now + 100));
+        assert!(!fresh(&e, now + 101));
+        e.received = now + 125;
+        assert!(!fresh(&e, now + 125));
+    }
     #[test]
     fn missing_windows_are_station_silence_not_machine_failure() {
         let t = 1_800_000_000;

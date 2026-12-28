@@ -228,6 +228,21 @@ model="local-test-double"
         call('/v1/ipc',host,key=viewer,expected=401)
         assert call('/v1/ipc',host,key=upload)['accepted']
         assert call('/v1/ipc')['fresh'] and call('/v1/ipc')['ipc']['hostname']=='DUMMY'
+        assert not call('/v1/status?current=1')['fresh']
+        sample=json.loads(json.dumps(f['samples'][-1]))
+        sample['at']=host['at']+1
+        sample['diagnostics']['ipc']=host['ipc']
+        sample['diagnostics']['air_conditioner']['temperature_c']=28.7
+        sample['status']['inspection']={'phase':'idle','position_state':'unknown','feed_mask':-1}
+        call('/v1/ipc',dict(host,at=sample['at'],sample=sample),key=upload)
+        current=call('/v1/status?current=1')
+        assert current['fresh'] and current['report']['latest']['at']==sample['at']
+        assert current['report']['missing_minutes']==0
+        assert current['report']['id']==call('/v1/context?live_at='+str(sample['at']))['frame_id']
+        assert '28.7' in call('/v1/ask',{'question':'现在柜温多少？'})['paragraphs'][0]['text']
+        assert '已停用' in call('/v1/ask',{'question':'巡检状态','live_at':sample['at']})['paragraphs'][0]['text']
+        call('/v1/ask',{'question':'距离多少','live_at':sample['at']-1},expected=409)
+        assert call('/v1/status')['report']==state['report']
         assert call('/v1/cases')['items']==[]
         call('/v1/model-provider',key=viewer,expected=404)
         assert json.loads(ask['sources']['air_conditioner'])['temperature_c']==26.5

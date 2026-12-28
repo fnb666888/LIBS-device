@@ -34,6 +34,15 @@ export type Sample = {
     gate?: { allowed?: boolean; blocked_by?: string[] };
     running?: boolean;
     prediction?: Fields;
+    inspection?: {
+      active?: boolean;
+      phase?: string;
+      position_state?: string;
+      feed_mask?: number;
+      round?: number;
+      visit?: number;
+      setup_missing?: string;
+    };
   };
   diagnostics?: {
     laser?: Fields;
@@ -86,6 +95,9 @@ export type Answer = {
   related?: Fault[];
 };
 export type Status = {
+  live?: boolean;
+  fresh?: boolean;
+  sample_at?: number;
   station: string;
   preview?: boolean;
   cloud_enabled: boolean;
@@ -158,7 +170,7 @@ export const tools: Record<Tool, { name: string; refs: string[] }> = {
 export const labels: Record<string, string> = {
   window: '回传窗口',
   limits: '测量与判断边界',
-  'constraint:measurement':'物理证据核对',
+  'constraint:measurement': '物理证据核对',
   'observation:pipe': '接口与强度时间线',
   ports: '端口枚举',
   cache: '缓存状态',
@@ -172,6 +184,7 @@ export const labels: Record<string, string> = {
   spectrometer_channels: '光谱仪',
   air_conditioner: '柜内空调',
   gate: '测量门禁',
+  inspection: '双带巡检',
   settings: '采集参数',
   prediction: '算法状态',
   measurement: '测量作业',
@@ -249,6 +262,37 @@ export const lightText = (x?: Light) =>
             weak: '强度偏弱',
           } as Record<string, string>
         )[x?.state ?? ''] ?? '无强度记录');
+export function inspectionText(s?: Sample) {
+  const v = s?.status?.inspection;
+  if (!v || s?.status?.running !== true) return '巡检状态未知';
+  const phases: Record<string, string> = {
+    idle: '自动巡检已停用',
+    setup: '等待标定和配置',
+    starting: '巡检启动中',
+    waiting_position: '等待位置确认',
+    waiting_signal: '等待来料信号',
+    waiting_feed: '原位待料',
+    waiting_material: '料层或距离超窗',
+    waiting_range: '等待新测距',
+    preparing: '准备检测',
+    measuring: '检测作业中',
+    moving: '正在换带',
+    round_end: '本轮结束',
+    fault: '巡检异常停止',
+  };
+  const positions: Record<string, string> = {
+    at_A: '在 A 带',
+    at_B: '在 B 带',
+    moving_A_to_B: 'A → B',
+    moving_B_to_A: 'B → A',
+  };
+  const feed = ['两带无料', 'A 带来料', 'B 带来料', '两带来料'][v.feed_mask ?? -1] ?? '来料未知';
+  return [
+    phases[v.phase ?? ''] ?? '巡检状态未知',
+    positions[v.position_state ?? ''] ?? '位置未确认',
+    feed,
+  ].join(' · ');
+}
 export function devices(s?: Sample) {
   const d = s?.diagnostics,
     st = s?.status,
@@ -310,6 +354,7 @@ export function runTool(kind: Tool, ctx: Context, s: Sample): Output {
       refs,
       text: [
         `快照 ${time(s.at, true)} · 业务进程运行：${value(s.status?.running)}`,
+        inspectionText(s),
         ...devices(s).map(
           (x) =>
             `${x.name}（${x.port}） · ${x.opened === true ? '已打开' : x.opened === false ? '未打开' : '未核实'} · ${x.text}`,

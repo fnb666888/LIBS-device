@@ -407,13 +407,22 @@ pub(super) fn build(w: &Watch, e: &Entry, q: &str) -> Context {
     let mut rows = vec![
         (
             "window".into(),
-            format!(
-                "所选时段 {} 至 {}，末次采样 {}。{}",
-                local_time(r.start),
-                local_time(r.start + PERIOD),
-                local_time(s.at),
-                r.summary
-            ),
+            if r.id.contains(":live:") {
+                format!(
+                    "当前快照采样时间 {}，共 {} 条连续分钟样本。历史记录不能代替当前回读。{}",
+                    local_time(s.at),
+                    r.samples,
+                    r.summary
+                )
+            } else {
+                format!(
+                    "所选时段 {} 至 {}，末次采样 {}。{}",
+                    local_time(r.start),
+                    local_time(r.start + PERIOD),
+                    local_time(s.at),
+                    r.summary
+                )
+            },
         ),
         ("version".into(), KB["version"].to_string()),
     ];
@@ -517,6 +526,7 @@ pub(super) fn build(w: &Watch, e: &Entry, q: &str) -> Context {
     rows.push(("cache".into(),json!({"businessd":s.status["running"],"wall_clock_ms":s.status["wall_clock_ms"],"laser_running":s.status["laser_running"],"errors":s.errors,"stop_confirmation":s.status["stop_confirmation"]}).to_string()));
     for (k, v) in [
         ("gate", &s.status["gate"]),
+        ("inspection", &s.status["inspection"]),
         ("indicator", &s.status["indicator"]),
         ("health", &s.status["health"]),
         ("measurement", &s.measurement),

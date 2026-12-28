@@ -1,6 +1,7 @@
 import { renderMap, type MapData } from './fault-map.js';
 import {
   devices,
+  inspectionText,
   lightText,
   time,
   span,
@@ -25,6 +26,7 @@ import {
 type Page = 'watch' | 'chat' | 'cases' | 'settings';
 type Panel = 'context' | 'tools' | 'knowledge' | 'evidence' | 'archive';
 type Turn = {
+  liveAt?: number;
   assessment?: Assessment;
   q: string;
   answer: string;
@@ -188,12 +190,20 @@ class Workspace {
     if (!this.mapData?.routes?.length) return this.toast('正在读取故障关系，请稍后刷新');
     const dlg = el<HTMLDialogElement>('map');
     const stamp = this.stamp;
-    renderMap(dlg, this.mapData, this.ctx, span(stamp), focus, (id) => {
+    renderMap(dlg, this.mapData, this.ctx, this.periodLabel, focus, (id) => {
       dlg.close();
       if (stamp !== this.stamp) return this.toast('回传时段已更新，请重新选择所需证据');
       void this.action('pin:fault:' + id);
     });
     dlg.showModal();
+  }
+  get periodLabel() {
+    if (!this.status?.live) return span(this.stamp);
+    return this.status.fresh
+      ? `采样 ${time(this.sample?.at, true)}`
+      : this.status.sample_at
+        ? `已过期 · 上次采样 ${time(this.status.sample_at, true)}`
+        : '等待设备快照';
   }
   get sample() {
     return this.status?.report?.latest;
@@ -209,7 +219,9 @@ class Workspace {
     }
   }
   get live() {
-    return !this.selected && this.host?.fresh ? this.host.alert : undefined;
+    return !this.selected && this.host?.fresh && (!this.status?.live || this.host.at === this.sample?.at)
+      ? this.host.alert
+      : undefined;
   }
   get groups() {
     return this.status?.cloud?.investigations ?? this.ctx?.investigations ?? [];
@@ -220,20 +232,21 @@ class Workspace {
     const t = this.selected;
     try {
       const [s, host, list, cs] = await Promise.all([
-        api<Status>('status' + (t ? `?start=${t}` : '')),
+        api<Status>('status' + (t ? `?start=${t}` : '?current=1')),
         api<Host>('ipc'),
         api<{ windows: number[] }>('history'),
         api<{ items: Ticket[] }>('cases'),
       ]);
       if (id !== this.epoch) return;
-      const start = s.preview ? 0 : (s.report?.start ?? 0);
+      const start = s.live ? (s.report?.latest.at ?? 0) : s.preview ? 0 : (s.report?.start ?? 0);
       const changed =
         start !== this.stamp || !this.ctx || force || this.status?.cloud?.model !== s.cloud?.model;
       const [ctx, kb] = await Promise.all([
-        start && changed ? api<Context>(`context?start=${start}`) : this.ctx,
+        start && changed ? api<Context>(`context?${s.live ? 'live_at' : 'start'}=${start}`) : this.ctx,
         this.library.length ? null : api<MapData>('knowledge'),
       ]);
       if (id !== this.epoch) return;
+      if (s.live && start && ctx?.frame_id !== s.report?.id) throw Error('设备快照已更新，请刷新后重试');
       if (!this.station) {
         this.station = s.station;
         try {
@@ -279,7 +292,15 @@ class Workspace {
       if (id !== this.epoch) return;
       this.connected = false;
       el('error').hidden = false;
-      el('error').textContent = '未刷新，保留上次成功观测。' + err(e);
+      if (this.status?.live) {
+        this.status = { ...this.status, fresh: false, report: undefined };
+        this.ctx = undefined;
+        this.host = undefined;
+        this.stamp = 0;
+        if (this.page === 'watch') this.content();
+        if (this.panel === 'context') this.side();
+      }
+      el('error').textContent = '当前读取失败，请刷新。' + err(e);
       this.shell();
     } finally {
       if (id === this.epoch) {
@@ -315,7 +336,7 @@ class Workspace {
       (a, b) => b - a,
     );
     el('bar').innerHTML =
-      `${btn('menu', '导航', 'side', 'icon mobile')}<strong>${h(this.page === 'chat' ? (this.current?.title ?? '新对话') : labels[this.page])}</strong><span class="tag">${this.page === 'watch' ? '常驻层' : this.page === 'chat' ? '沟通层' : 'LIBS-DX'}</span><div class="grow"></div><select id="window" aria-label="选择观测时段"><option value="0">跟随最新回传</option>${options.map((t) => `<option value="${t}" ${this.selected === t ? 'selected' : ''}>${span(t)}</option>`).join('')}</select>${btn('refresh', '刷新', 'refresh', 'icon')}${btn('toggle', '设备上下文', 'side', 'icon')}`;
+      `${btn('menu', '导航', 'side', 'icon mobile')}<strong>${h(this.page === 'chat' ? (this.current?.title ?? '新对话') : labels[this.page])}</strong><span class="tag">${this.page === 'watch' ? '常驻层' : this.page === 'chat' ? '沟通层' : 'LIBS-DX'}</span><div class="grow"></div><select id="window" aria-label="选择观测时段"><option value="0">当前设备状态</option>${options.map((t) => `<option value="${t}" ${this.selected === t ? 'selected' : ''}>${span(t)}</option>`).join('')}</select>${btn('refresh', '刷新', 'refresh', 'icon')}${btn('toggle', '设备上下文', 'side', 'icon')}`;
   }
   draw() {
     this.shell();
@@ -369,7 +390,7 @@ class Workspace {
     const result = m.result;
     const tool =
       result && m.tool && (!m.answer || result.series)
-        ? `<details class="call" ${!m.answer ? 'open' : ''}><summary>${icon(m.tool)} ${h(tools[m.tool].name)} ${icon('down')}</summary>${m.answer.includes(result.text) ? '' : `<p>${h(result.text)}</p>`}${graph(result.series, this.current!.start)}</details>`
+        ? `<details class="call" ${!m.answer ? 'open' : ''}><summary>${icon(m.tool)} ${h(tools[m.tool].name)} ${icon('down')}</summary>${m.answer.includes(result.text) ? '' : `<p>${h(result.text)}</p>`}${graph(result.series, m.liveAt ? Math.floor(m.liveAt / 1800) * 1800 : this.current!.start)}</details>`
         : '';
     const candidates = m.groups?.length
       ? m.groups.map((g) => this.group(g)).join('')
@@ -447,36 +468,42 @@ class Workspace {
     );
     if (this.page === 'watch') {
       const groups = this.groups;
-      const good = r?.state === 'normal' && !this.live && s?.link.state !== 'overdue';
+      const good = r?.state === 'normal' && !this.live && (s?.live || s?.link.state !== 'overdue');
       const seen = new Set(groups.map((g) => g.issue));
       const other = Object.entries(r?.issues ?? {}).filter(([k]) => !seen.has(k));
       const light =
-        this.selected || !this.host?.fresh
+        s?.live || this.selected || !this.host?.fresh
           ? v?.diagnostics?.intensity
           : (this.host.ipc?.intensity ?? v?.diagnostics?.intensity);
-      const summary = this.live
-        ? '检测到光谱强度偏弱'
-        : !r
-          ? '等待仪器回传'
-          : s?.link.state === 'overdue'
-            ? '回传已逾期'
-            : s?.preview
-              ? '已收到接入预览'
-              : good
-                ? '监测项未见异常'
-                : r.state === 'pending' &&
-                    r.issues['intensity.INCOMPLETE'] &&
-                    !r.issues['intensity.INCOMPLETE'].recovered &&
-                    Object.values(r.issues).filter((i) => !i.recovered).length === 1
-                  ? '光谱强度待复核'
-                  : r.summary.split('。')[0];
+      const summary =
+        s?.live && !s.fresh
+          ? s.sample_at
+            ? '当前快照已过期'
+            : '等待本机状态更新'
+          : this.live
+            ? '检测到光谱强度偏弱'
+            : !r
+              ? '等待仪器回传'
+              : !s?.live && s?.link.state === 'overdue'
+                ? '回传已逾期'
+                : s?.preview
+                  ? '已收到接入预览'
+                  : good
+                    ? '监测项未见异常'
+                    : r.state === 'pending' &&
+                        r.issues['intensity.INCOMPLETE'] &&
+                        !r.issues['intensity.INCOMPLETE'].recovered &&
+                        Object.values(r.issues).filter((i) => !i.recovered).length === 1
+                      ? '光谱强度待复核'
+                      : r.summary.split('。')[0];
       const hist = this.ctx?.records.find((x) => x.id === 'history');
       const entries: { start: number; missing?: boolean; samples: number; issues: string[] }[] = hist
         ? JSON.parse(hist.text)
         : [];
-      feed.innerHTML = `<div class="watch"><div class="period"><i></i>${this.selected ? '历史回看' : '最近一次观测'}  ·  ${span(this.stamp)}<i></i></div><article class="decision ${good ? '' : 'warn'}"><div class="line"><span class="badge">${icon(good ? 'ok' : 'watch')}</span><div><small>整机值守</small><h2>${h(summary)}</h2></div></div><div class="decision-meta"><span>已收快照 <b>${r?.samples ?? 0} / 30</b></span><span>异常记录 <b>${Object.keys(r?.issues ?? {}).length}</b></span><span>${this.selected ? '时段末次' : '最近'}强度 <b>${h(lightText(light))}</b></span></div></article>
+      feed.innerHTML = `<div class="watch"><div class="period"><i></i>${s?.live ? '当前设备状态' : '历史回看'}  ·  ${this.periodLabel}<i></i></div><article class="decision ${good ? '' : 'warn'}"><div class="line"><span class="badge">${icon(good ? 'ok' : 'watch')}</span><div><small>整机值守</small><h2>${h(summary)}</h2></div></div><div class="decision-meta"><span>${s?.live ? '每分钟采样 · ' + time(v?.at) : `已收快照 <b>${r?.samples ?? 0} / 30</b>`}</span><span>异常记录 <b>${Object.keys(r?.issues ?? {}).length}</b></span><span>${this.selected ? '时段末次' : '最近'}强度 <b>${h(lightText(light))}</b></span></div></article>
+ ${s?.live ? `<article class="issue"><div class="line"><b>${h(inspectionText(v))}</b><small>${v?.measurement?.running === true ? '正在采集' : v?.measurement?.running === false ? '未在采集' : '采集未知'}</small></div>${v?.status?.inspection?.setup_missing ? `<small>待配置：${h(v.status.inspection.setup_missing)}</small>` : ''}${v?.errors?.length ? '<p>本次有读取失败，缺项不沿用历史值。</p>' : ''}${v ? this.refs(['inspection', 'laser', 'motor', 'rangefinder']) : ''}</article>` : ''}
  ${this.live ? `<small class="liveLabel">实时心跳 · ${time(this.host?.at, true)} · 当前告警与归档分开</small>${this.group(this.live)}` : ''}${this.watchIssues(groups, other)}
- ${r && !s?.cloud?.style ? `<div class="entry"><span class="avatar">${icon('watch')}</span><div><div class="by">值守 <time>${time(v?.at)}</time></div><p>${s?.preview ? '首条预览尚未归档。' : `已核对 ${r.samples} 条快照。`} ${v?.status?.gate?.allowed === true ? '测量门禁已放行' : v?.status?.gate?.allowed === false ? '测量条件未满足' : '门禁状态未知'}，${v?.measurement?.running === false ? '未在采集' : v?.measurement?.running === true ? '正在采集' : '采集状态未知'}。${v?.diagnostics?.air_conditioner?.temperature_c != null ? `柜内温度 ${value(v.diagnostics.air_conditioner.temperature_c, ' ℃')}。` : ''}</p>${this.refs(['gate', 'measurement', 'air_conditioner'])}</div></div>` : ''}
+ ${r && !s?.cloud?.style ? `<div class="entry"><span class="avatar">${icon('watch')}</span><div><div class="by">值守 <time>${time(v?.at)}</time></div><p>${s?.live ? '最新设备回读：' : s?.preview ? '首条预览尚未归档。' : `已核对 ${r.samples} 条快照。`} ${v?.status?.gate?.allowed === true ? '测量门禁已放行' : v?.status?.gate?.allowed === false ? '测量条件未满足' : '门禁状态未知'}，${v?.measurement?.running === false ? '未在采集' : v?.measurement?.running === true ? '正在采集' : '采集状态未知'}。${v?.diagnostics?.air_conditioner?.temperature_c != null ? `柜内温度 ${value(v.diagnostics.air_conditioner.temperature_c, ' ℃')}。` : ''}</p>${this.refs(['gate', 'measurement', 'air_conditioner'])}</div></div>` : ''}
  ${s?.cloud ? this.reviewBody(s.cloud) : ''}
  ${this.cases
    .filter((c) => c.start === this.stamp)
@@ -484,14 +511,14 @@ class Workspace {
    .join('')}
  ${entries.length ? `<details class="timeline"><summary>${icon('history')} 值守记录 <small>前 3 小时</small>${icon('down')}</summary>${entries.map((w) => (w.missing ? `<small>${span(w.start)} · 缺帧</small>` : btn('jump:' + w.start, `${span(w.start)}　${w.samples} 条快照 · ${w.issues.length} 项异常`, 'next'))).join('')}</details>` : ''}
  ${this.ctx?.signals?.some((s) => s.route === 'humidity') ? `<div class="fm-watch">${btn('map:humidity', '湿度读数持续为零 · 查看核查路径', 'next', 'small')}</div>` : ''}
- <div class="actions">${btn('map', '故障图谱', 'context')}${btn('open-case', '建立调查', 'add')}${s?.cloud_enabled ? btn('review', this.modelBusy ? '复核中…' : '模型复核', 'watch') : btn('page:settings', '设置模型', 'settings')}</div>
+ <div class="actions">${btn('map', '故障图谱', 'context')}${s?.live ? (this.history.length ? btn('jump:' + this.history[0], '最近半小时报告', 'history') : '') : btn('open-case', '建立调查', 'add')}${s?.live ? '' : s?.cloud_enabled ? btn('review', this.modelBusy ? '复核中…' : '模型复核', 'watch') : btn('page:settings', '设置模型', 'settings')}</div>
  ${this.stamp ? `<div class="quick"><small>继续查证</small><div>${btn('tool:trigger', '触发链路', 'trigger')}${btn('tool:trend', '参数趋势', 'trend')}${btn('tool:history', '历史对比', 'history')}</div></div>` : ''}</div>`;
       for (const d of feed.querySelectorAll<HTMLDetailsElement>('details')) {
         if (expanded.includes(d.querySelector('summary')?.textContent)) d.open = true;
       }
       feed.scrollTop = anchor;
     } else if (this.page === 'chat') {
-      feed.innerHTML = `<div class="conversation">${this.current?.turns.length ? this.current.turns.map((m, i) => `<div class="turn"><div class="user">${h(m.q)}</div><div class="entry"><span class="avatar purple">${icon('watch')}</span><div><div class="by">${h(m.from)} <time>${span(this.current?.start)}</time></div>${this.turnBody(m, i)}</div></div></div>`).join('') : `<div class="welcome">${logo}<h2>要查证什么问题？</h2><p>${span(this.stamp)} · ${h(this.station)}</p>${['这段时间整机状态如何？', '光谱强度偏弱，应该先查哪里？', '帮我核对触发、采集和停机记录'].map((q, i) => btn('ask:' + q, q, ['read', 'light', 'trigger'][i])).join('')}</div>`}${this.busy ? '<div class="waiting">正在核对本帧与历史记录…</div>' : ''}${this.current?.turns.length ? `<div class="actions">${btn('open-case', '转为调查工单', 'cases')}${btn('export-chat', '导出会话', 'export')}</div>` : ''}</div>`;
+      feed.innerHTML = `<div class="conversation">${this.current?.turns.length ? this.current.turns.map((m, i) => `<div class="turn"><div class="user">${h(m.q)}</div><div class="entry"><span class="avatar purple">${icon('watch')}</span><div><div class="by">${h(m.from)} <time>${m.liveAt ? time(m.liveAt, true) : span(this.current?.start)}</time></div>${this.turnBody(m, i)}</div></div></div>`).join('') : `<div class="welcome">${logo}<h2>要查证什么问题？</h2><p>${this.periodLabel} · ${h(this.station)}</p>${[s?.live ? '现在设备状态如何？' : '这段时间整机状态如何？', '光谱强度偏弱，应该先查哪里？', '帮我核对触发、采集和停机记录'].map((q, i) => btn('ask:' + q, q, ['read', 'light', 'trigger'][i])).join('')}</div>`}${this.busy ? '<div class="waiting">正在核对本帧与历史记录…</div>' : ''}${this.current?.turns.length ? `<div class="actions">${btn('open-case', '转为调查工单', 'cases')}${btn('export-chat', '导出会话', 'export')}</div>` : ''}</div>`;
       feed.scrollTop = feed.scrollHeight;
     } else if (this.page === 'cases') {
       const c = this.cases.find((x) => x.id === this.caseId);
@@ -510,7 +537,7 @@ class Workspace {
     p.innerHTML = `<div class="tabs">${(['context', 'tools', 'knowledge'] as const).map((k, i) => btn('side:' + k, ['上下文', '工具箱', '知识库'][i], k, k === tab ? 'active' : '')).join('')}${btn('toggle', '关闭面板', 'close', 'icon')}</div><div id="inside"></div>`;
     const inside = el('inside');
     if (tab === 'context') {
-      inside.innerHTML = `<div class="line"><b>当前观测</b><small>${this.selected ? '已固定' : '跟随最新'}</small></div><div class="date">${span(this.stamp)}</div>${row('末次采样', time(v?.at, true))}${row('归档接收', time(this.status?.received, true))}${row('工控机心跳', `${time(this.host?.at)} · ${this.host?.fresh ? '在线' : '待核'}`)}<hr><div class="line"><b>设备回读</b><small>选择查看证据</small></div>${devices(
+      inside.innerHTML = `<div class="line"><b>当前观测</b><small>${this.selected ? '历史回看' : '跟随设备'}</small></div><div class="date">${this.periodLabel}</div>${row('末次采样', time(v?.at, true))}${row(this.status?.live ? '快照接收' : '归档接收', time(this.status?.received, true))}${row('工控机心跳', `${time(this.host?.at)} · ${this.host?.fresh ? '在线' : '待核'}`)}<hr><div class="line"><b>设备回读</b><small>选择查看证据</small></div>${devices(
         v,
       )
         .map(
@@ -535,7 +562,7 @@ class Workspace {
       const k = this.evidence;
       const fault = this.library.find((f) => 'fault:' + f.id === k);
       const content = this.src || c?.records.find((x) => x.id === k)?.text || '';
-      inside.innerHTML = `${btn('side:' + (fault ? 'knowledge' : 'context'), '返回', 'back', 'small')}<h3>${h(this.refName(k))}</h3><small>${h(k)} · ${span(this.stamp)}</small>${fault ? `<p>${h(fault.cause)}</p><b>核查方法</b><p>${h(fault.check)}</p>` : `<pre>${h(readable(content || '该时段没有这条证据'))}</pre>`}${fault || c?.records.some((r) => r.id === k) ? btn('pin:' + k, '加入对话上下文', 'pin', 'primary') : ''}`;
+      inside.innerHTML = `${btn('side:' + (fault ? 'knowledge' : 'context'), '返回', 'back', 'small')}<h3>${h(this.refName(k))}</h3><small>${h(k)} · ${this.periodLabel}</small>${fault ? `<p>${h(fault.cause)}</p><b>核查方法</b><p>${h(fault.check)}</p>` : `<pre>${h(readable(content || '该时段没有这条证据'))}</pre>`}${fault || c?.records.some((r) => r.id === k) ? btn('pin:' + k, '加入对话上下文', 'pin', 'primary') : ''}`;
     }
     this.ready();
   }
@@ -560,18 +587,20 @@ class Workspace {
       s = this.sample;
     const t = this.stamp;
     if (!ctx || !s || !t || !this.connected || this.busy || this.loading)
-      return this.toast('请等正式时段加载完成');
+      return this.toast('请等待有效设备快照，或选择历史报告');
     if (!q.trim()) return;
+    const live = this.status?.live === true;
+    const bound = live ? 0 : t;
     const session: Session = this.current ?? {
       id: crypto.randomUUID(),
-      start: t,
+      start: bound,
       title: q.slice(0, 32),
       turns: [],
       pins: [...this.pins],
     };
-    if (session.start !== t) throw Error('会话时段不一致，请重新打开会话');
+    if (session.start !== bound) throw Error('会话时段不一致，请重新打开会话');
     this.current = session;
-    this.selected = t;
+    this.selected = bound;
     this.page = 'chat';
     this.busy = true;
     this.threads = [session, ...this.threads.filter((x) => x.id !== session.id)].slice(0, 30);
@@ -580,6 +609,7 @@ class Workspace {
     const kind = tool ?? intent(q);
     const result = kind ? runTool(kind, ctx, s) : undefined;
     const turn: Turn = {
+      liveAt: live ? t : undefined,
       q,
       answer: '',
       refs: tool ? (result?.refs ?? []) : [],
@@ -593,10 +623,12 @@ class Workspace {
     try {
       if (!tool) {
         const a = await api<Answer>('ask', {
-          start: t,
+          ...(live ? { live_at: t } : { start: t }),
           question: q,
           previous_questions: prev.map((m) => m.q),
-          previous_answers: prev.map((m) => (m.answer || m.result?.text || '').slice(0, 1400)),
+          previous_answers: prev.map((m) =>
+            live && m.liveAt !== t ? '' : (m.answer || m.result?.text || '').slice(0, 1400),
+          ),
           evidence_ids: pins.length ? pins : undefined,
         });
         if (a.frame_id !== ctx.frame_id) throw Error('回答未对应本帧');
@@ -634,6 +666,13 @@ class Workspace {
       turn.from = '请求失败';
       turn.answer = err(e);
     } finally {
+      if (live)
+        turn.sources = {
+          ...Object.fromEntries(
+            ctx.records.filter((r) => turn.refs.includes(r.id)).map((r) => [r.id, r.text]),
+          ),
+          ...turn.sources,
+        };
       this.busy = false;
       this.save();
       if (this.current === session && this.page === 'chat') this.draw();
@@ -645,6 +684,7 @@ class Workspace {
   }
   caseDialog(op: 'open' | 'note' | 'close') {
     const dialog = el<HTMLDialogElement>('dialog');
+    if (op === 'open' && this.status?.live) return this.toast('请先选择一份半小时报告，再关联调查工单');
     const start = this.stamp,
       id = this.caseId;
     const heading = { open: '建立调查', note: '记录核查结果', close: '关闭工单' }[op];
