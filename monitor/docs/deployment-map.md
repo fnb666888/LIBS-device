@@ -9,7 +9,7 @@
 | `%USERPROFILE%\libs\ipc-inspection-v3\businessd.exe` | `feature/ipc-inspection` · `src/src/businessd/main.cpp`、`src/src/business/app/runtime.cpp`、`facade.cpp` | 开机独立运行，独占串口和光谱仪 SDK。通过本机命名管道 `libs-production` 提供服务。 |
 | 同一进程中的巡检协调器 | `src/src/business/app/inspection.cpp`、`inspection_policy.cpp`、`motor_control.cpp` | 处理 A/B 来料开始与结束、位置转换、关激光后移位、到位判矿、计时与分轮。状态 `idle` 只说明巡检停用。 |
 | 同一进程中的驱动、门禁与采集 | `src/src/devices/`、`src/src/protocols/`、`src/src/business/readiness/`、`src/src/business/measurement/` | SU300、激光、光谱、测距、空调和灯。启停与开闸复核、光谱缓存、写盘及预测调度都在此执行。 |
-| `ipc-inspection-v3\ui\libs-spectrum-ui.exe` | `feature/ipc-inspection` · `ui/src/main_window.cpp`、`parameter_page.cpp`、`calibration_dialog.cpp`、`pipe_client.cpp` | 登录启动的 Qt 窗口：左右标定、调参、信号预览、操作与实时光谱。关闭 UI 不会停止后台。 |
+| `ipc-inspection-v3\ui\libs-spectrum-ui.exe` | `feature/ipc-inspection` · `ui/src/main_window.cpp`、`parameter_page.cpp`、`calibration_panel.cpp`、`pipe_client.cpp` | 登录启动的 Qt 窗口：左右标定、调参、信号预览、操作与实时光谱。关闭 UI 不会停止后台。 |
 | `libs\algorithms\predict_worker.py` 和 `libs\python\python.exe` | `feature/ipc-inspection` · `src/algorithms/`、`measurement/prediction/model_inference.cpp` | 按需启动的本地矿石成分模型，区别于笔记本的故障诊断模型。现场脚本文件与仓库版校验不一致，未做等价性确认。 |
 | `%LOCALAPPDATA%\LIBS-DX-Monitor\libs-dx.exe telemetry-send` | `feature/anomaly-monitoring` · [relay.rs](../src/telemetry/relay.rs)、[ipc.rs](../src/telemetry/ipc.rs)、[captures.rs](../src/telemetry/captures.rs)、[wire.rs](../src/telemetry/wire.rs) | 独立只读发送服务。查询 `status`、`device_diagnostics/read`、`measurement_status`、`spectrum_stream/status`、`param_get`。从本地已落盘光谱计算强度。 |
 
@@ -32,3 +32,9 @@
 4. **笔记本 → 工控机**：测试工具经 Tailscale 或网线 UDP 45130 发送 A/B 开始、结束事件。每个事件发一次，单独回执。没有持续来料心跳；与每分钟设备回传是不同方向、不同目的的两件事。
 
 笔记本 `data/telemetry/<站号>/` 下的 `ipc.json`、`current.json`、`preview.json`、`frames/`、`cloud/`、`cases.json` 分别表示主机心跳、分钟观测、首次预览、正式帧、模型复核、工单。当前回传程序只发送光谱强度摘要，不从历史 `captures` 目录读取当前状态。既有文件不作为当前回传原谱的证据。
+
+## 区分未收到信号与设备读取失败
+
+- 先看笔记本本机状态接口的 `fresh`、`sample_at`、`received` 和 `link.missed`。`fresh=true` 只代表分钟快照及时收到，仍需检查 `ipc.businessd_reachable` 与当次 `errors`。本机 8792 接口由工作台附带 `X-Libs-Monitor: local` 请求头访问；直接粘贴到地址栏可能得到 403。
+- 如果 `status` 报 Windows 231，表示本机业务管道实例正忙。工控机发送程序只在建立连接时短暂等待，最多 6 次、合计 550 ms，仍在单次查询 4 秒超时内。恢复后读当次数据，记录恢复日志；若仍忙，保留原错误及缺测状态。已发送的查询不重放。
+- 笔记本模拟器收不到回执时，检查工控机「仪器参数 → 来料联调」是否显示「正在监听」。保存标定或离开参数页会结束联调；预览无人续期 30 秒后也会关闭。需重新选择对应通道并点击「开始监听联调」。模拟器只发测试事件，一条开始、一条结束，不能代替正式巡检信号。

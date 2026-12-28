@@ -43,26 +43,46 @@ async fn query(
     }
     Ok(v["payload"].clone())
 }
+// Windows can report ERROR_PIPE_BUSY between businessd accepting a client and
+// posting its next pipe instance. Only retry opening that same pipe, never a sent query.
+#[cfg(any(windows, test))]
+async fn retry_busy<T>(
+    mut result: std::io::Result<T>,
+    mut reopen: impl FnMut() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    const ERROR_PIPE_BUSY: i32 = 231;
+    for delay in [10, 20, 40, 80, 150, 250] {
+        if !matches!(&result, Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY)) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(delay)).await;
+        result = reopen();
+        if result.is_ok() {
+            println!("{} 业务管道短时忙 (231)，本次连接已恢复", crate::now());
+        }
+    }
+    result
+}
 #[cfg(windows)]
 async fn connect() -> std::io::Result<tokio::net::windows::named_pipe::NamedPipeClient> {
     use tokio::net::windows::named_pipe::ClientOptions;
     let client = ClientOptions::new();
-    if let Ok(pipe) = env::var("LIBS_BUSINESSD_PIPE") {
-        if !pipe.starts_with(r"\\.\pipe\") {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "需要本机业务管道路径",
-            ));
-        }
-        return client.open(pipe);
+    let configured = env::var("LIBS_BUSINESSD_PIPE").ok();
+    let mut pipe = configured.as_deref().unwrap_or(r"\\.\pipe\libs-production");
+    if !pipe.starts_with(r"\\.\pipe\") {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "需要本机业务管道路径",
+        ));
     }
-    // The IPC launcher overrides the upstream default. Never switch on busy or access errors.
-    match client.open(r"\\.\pipe\libs-production") {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            client.open(r"\\.\pipe\libs-businessd")
-        }
-        other => other,
+    // Only an initially absent, unconfigured production pipe permits the legacy fallback.
+    let mut first = client.open(pipe);
+    if configured.is_none() && matches!(&first, Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+    {
+        pipe = r"\\.\pipe\libs-businessd";
+        first = client.open(pipe);
     }
+    retry_busy(first, || client.open(pipe)).await
 }
 // Local Unix socket for integration testing / a compatible businessd bridge.
 #[cfg(unix)]
@@ -382,5 +402,33 @@ pub(super) async fn run(dir: PathBuf, station: String, token: String) -> Result<
             ((at / 60 + 1) * 60 - now()).max(1) as u64
         ))
         .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::retry_busy;
+    use std::io::{Error, ErrorKind};
+
+    #[tokio::test]
+    async fn busy_open_recovers_without_retrying_other_errors() {
+        let busy = || Error::from_raw_os_error(231);
+        let mut responses = [Err(busy()), Ok(42)].into_iter();
+        let opened = retry_busy(Err(busy()), || responses.next().unwrap()).await;
+        assert_eq!(opened.unwrap(), 42);
+        for kind in [ErrorKind::NotFound, ErrorKind::PermissionDenied] {
+            let result = retry_busy::<()>(Err(kind.into()), || panic!("not busy")).await;
+            assert_eq!(result.unwrap_err().kind(), kind);
+        }
+    }
+
+    #[tokio::test]
+    async fn persistent_busy_returns_the_original_error_code() {
+        let busy = || Err::<(), _>(Error::from_raw_os_error(231));
+        let result =
+            tokio::time::timeout(std::time::Duration::from_secs(2), retry_busy(busy(), busy))
+                .await
+                .expect("busy open must finish within the query budget");
+        assert_eq!(result.unwrap_err().raw_os_error(), Some(231));
     }
 }
