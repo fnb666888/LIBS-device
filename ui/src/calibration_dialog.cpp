@@ -61,10 +61,11 @@ CalibrationDialog::CalibrationDialog(PipeClient client,QWidget* parent):QDialog(
 }
 void CalibrationDialog::make_motion() {
     auto* pane=new QWidget;auto* v=new QVBoxLayout(pane);v->setContentsMargins(22,18,22,16);v->setSpacing(14);
-    v->addWidget(hint("先确认 A、B 带的实际位置和正转方向。分别标定去程和回程，停稳后核对最终位置。"));
+    v->addWidget(hint("左、右各一个工位。核对左右带号与电机正转方向，再分别记录向右、向左两段时间。"));
     auto* top=new QHBoxLayout;
     top->addWidget(new QLabel("左右位置"));
-    top->addWidget(choice("a_side",{"未确认","左 A · 右 B","左 B · 右 A"},{"","left","right"}));
+    auto* orientation=choice("a_side",{"未确认","左 A · 右 B","左 B · 右 A"},{"","left","right"});
+    top->addWidget(orientation);
     top->addSpacing(12);top->addWidget(new QLabel("正转方向"));
     top->addWidget(choice("forward_direction",{"未确认","向右","向左"},{"","right","left"}));
     top->addSpacing(20);top->addWidget(new QLabel("标定频率"));top->addWidget(number("jog_hz",50," Hz",1));
@@ -78,11 +79,17 @@ void CalibrationDialog::make_motion() {
         });
     });
     auto* g=new QGridLayout;g->setSpacing(10);
-    for(int i=0;i<pairs.size();++i){const auto& p=pairs[i];int col=(i%2)*2;
-        g->addWidget(new QLabel(route(p)),i/2,col);g->addWidget(number(travel(p),50," s",3),i/2,col+1);g->setColumnStretch(col+1,1);
+    v->addLayout(g);auto* actions=new QHBoxLayout;segment_=new QComboBox;segment_->setMinimumWidth(202);
+    for(int i=0;i<pairs.size();++i){
+        const auto p=pairs[i];
+        auto* caption=new QLabel(route(p));
+        g->addWidget(caption,0,2*i);g->addWidget(number(travel(p),50," s",3),0,2*i+1);
+        g->setColumnStretch(2*i+1,1);segment_->addItem(route(p),p);
+        connect(orientation,&QComboBox::currentIndexChanged,this,[this,caption,i,p](int k){
+            const auto label=k==0 ? route(p) : QString((k==1)==(i==0)?"向右 · ":"向左 · ")+route(p);
+            caption->setText(label);segment_->setItemText(i,label);
+        });
     }
-    v->addLayout(g);auto* actions=new QHBoxLayout;segment_=new QComboBox;
-    for(const auto& p:pairs)segment_->addItem(route(p),p);
     actions->addWidget(segment_);run_=button("按本段时长试移");actions->addWidget(run_);
     auto* stop=button("停止电机");stop->setObjectName("stopBig");actions->addWidget(stop);
     adopt_=button("采用本次计时");actions->addWidget(adopt_);actions->addStretch();v->addLayout(actions);
@@ -196,6 +203,8 @@ void CalibrationDialog::load(const QJsonObject& c) {
     original_=c;
     for(auto it=fields_.begin();it!=fields_.end();++it)it.value()->setValue(c.value(it.key()).toDouble()/(it.key().startsWith("travel_")?1000:1));
     for(auto it=combos_.begin();it!=combos_.end();++it)it.value()->setCurrentIndex(std::max(0,it.value()->findData(c.value(it.key()).toVariant().toString())));
+    if (!c.contains("a_side") && c.value("layout_version").toInt()==0)
+        combos_["a_side"]->setCurrentIndex(1); // 只在空白表单建议左 A 右 B，不写现场配置。
     if (!c.contains("feed_mode") && !c.value("listen_ipv4").toString().isEmpty()) combos_["feed_mode"]->setCurrentIndex(1);
     if(c.value("layout_version").toInt()!=4){
         for(int i:{0,1}) {
@@ -223,6 +232,7 @@ void CalibrationDialog::show_live(const QJsonObject& d) {
     }
     run_->setEnabled(!pending_ && off && still && collecting_<0);
     adopt_->setEnabled(!tracking_ && !tracked_.isEmpty() && still && !j.isEmpty());
+    const auto orientation=combos_["a_side"]->currentData().toString();
     const int mask=d.value("feed_mask").toInt(-1);
     if(!d.value("listening").toBool())network_->setText("未监听 · 仅在联调页启动预览");
     else if(mask<0)network_->setText("正在监听 · 等待来料事件");
@@ -240,7 +250,8 @@ void CalibrationDialog::show_live(const QJsonObject& d) {
         const auto pin=combos_["di_"+QString::number(i+1)]->currentData().toInt();
         const QString pos=word<0 || pin<0?"未核实位置":bool(word&(1<<pin))!=inverted_->isChecked()?"输入有效":"输入未触发";
         const int empty=int(fields_[field("empty",i)]->value()),lo=int(fields_[field("min",i)]->value()),hi=int(fields_[field("max",i)]->value());
-        QString text=QString(i==0?"A 带位置":"B 带位置")+"   ·   "+pos;
+        const QString side=orientation.isEmpty()?"左右未确认":((orientation=="left")== (i==0)?"左侧":"右侧");
+        QString text=side+QString(i==0?" A 带":" B 带")+"   ·   "+pos;
         if(empty && mm>0) {
             const int h=empty-mm;
             text+=QString("   ·   试算高度 %1 mm   ·   ").arg(h)+(h<20?"料层不足":h>100?"料层过高":"高度符合");
