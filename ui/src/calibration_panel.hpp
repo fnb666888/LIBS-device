@@ -19,7 +19,7 @@ public:
     CalibrationPanel(const PipeClient& client, QWidget* parent);
     void set_availability(bool manual, bool forward, bool reverse);
     void stop_motor();
-    void show_feed(bool preview);
+    void show_feed();
     int feed_offset() const;
 protected:
     void showEvent(QShowEvent*) override;
@@ -36,7 +36,7 @@ private:
     void load(const QJsonObject&);
     void sample(int index);
     void trial(const QString& pair);
-    void request(const QString& action);
+    void save_config();
     void make_motion(QVBoxLayout*);
     void make_points(QVBoxLayout*);
     void make_signal(QVBoxLayout*);
@@ -44,7 +44,7 @@ private:
     QComboBox* choice(QString key, const QStringList& labels, const QStringList& values);
     PipeClient client_;
     QWidget *form_{}, *feed_{};
-    QLabel *live_{}, *note_{}, *network_{}, *station_{}, *elapsed_{}, *height_[2]{}, *point_[2]{};
+    QLabel *live_{}, *note_{}, *network_{}, *history_{}, *station_{}, *elapsed_{}, *height_[2]{}, *point_[2]{};
     QPushButton *save_{}, *probe_{}, *run_[2]{}, *adopt_{}, *sample_[2]{}, *toggle_{};
     QComboBox *profile_{};
     QCheckBox *verify_{}, *inverted_{}, *auto_{};
@@ -54,7 +54,7 @@ private:
     QHash<QString,QComboBox*> combos_;
     QJsonObject last_, completed_;
     bool reading_=false, loaded_=false, pending_=false, tracking_=false, saving_=false;
-    bool manual_=false, forward_=false, reverse_=false, preview_=false, listening_=false;
+    bool manual_=false, forward_=false, reverse_=false;
     quint64 revision_=0; // Ignore live replies started before a new sample, jog, save or page change.
     int collecting_=-1, last_counter_=-1, requested_ms_=0;
     double last_stamp_=0, previous_jog_=0;

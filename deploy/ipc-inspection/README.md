@@ -11,8 +11,9 @@
 
 ## 无线优先，网线备用
 
-- 笔记本使用 Wi-Fi 接入 Tailscale，工控机保持已有上网连接。两端选「无线组网 · Tailscale」。以后改网线时两端一起切换，重新开始监听。
-- 工控机「仪器参数 → 来料联调 → 开始监听联调」。联调通道预设来自本机 `data/feed-preview-profiles.json` 的 `wireless`、`wired` 两项，各含 `listen_ipv4`、`source_ipv4`，不覆盖正式地址。无预设可使用上方手填地址。启动 Qt 的 `--preview-feed` 参数仅会开启预览。收起设置时继续监听。点击「结束监听」、离开仪器参数页或失去 Qt 会话后结束预览。
+- 工控机在「仪器参数 → 来料联调」选择「无线组网 · Tailscale」或「网线直连」，核对本机 IPv4、发送端 IPv4 和端口，点「保存标定」。地址预设来自本机 `data/feed-preview-profiles.json` 的 `wireless`、`wired` 两项，各含 `listen_ipv4`、`source_ipv4`；也可以手填。保存后写入 `data/inspection.json`，同一组地址用于静止预览和自动巡检。笔记本模拟器选择同一通道。
+- `businessd` 开机读取已保存地址。工控机主界面显示监听及两带状态，「来料联调」显示最近 8 条已受理事件和回执发送结果。监听成功只说明本机端口已绑定，送达以发送端收到匹配回执为准。地址暂不可用时约每 3 秒重试，界面退出、离开参数页、保存非网络参数均不停止接收。`--preview-feed` 仅定位页面。
+- 静止或待配置时只预览，即使正式事件进入也不会驱动设备。重启、切换网络、停止或启用巡检后重新等待事件；启用时丢弃旧队列，自动巡检只接受当次正式报文，拒收测试信号。`inspection/status` 和 `status.inspection` 的 `feed_input` 提供 `configured`、`listening`、`preview`、`feed_mask`、`history`、`socket_error`（失败时）。生产 `feed_mask` 与静止预览分离。
 - 笔记本打开「LIBS 来料信号模拟器」。每次点一个按钮发 **一条** UDP 事件，不轮询、不自动重发。A 开始 → B 开始 → A 结束 → B 结束，回执掩码应是 1 → 3 → 2 → 0。等待期间不因静默清除来料。未收到回执时以工控机显示为准。回执只表示事件已受理，不表示机械到位、开光或采集成功。
 - `FeedPreview.cs` 是独立的 Windows Forms 发送工具，只发 `test:true`。用 .NET Framework 的 `csc.exe /codepage:65001 /target:winexe /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Web.Extensions.dll /out:FeedABEvent.exe FeedPreview.cs` 编译。同目录 `channels.txt` 按行填站号、笔记本有线 IPv4、工控机有线 IPv4、端口、测试校时补偿毫秒、笔记本 Tailscale IPv4、工控机 Tailscale IPv4。现场配置不提交仓库。
 
@@ -24,7 +25,7 @@ UDP 默认端口 45130。每包一个 UTF-8 JSON 对象，最多 1024 字节。�
 {"station_id":"example","sent_ms":1700000000000,"belt":"A","event":"start","test":true}
 ```
 
-每条带独立接收 `start` 和 `end`。同一带时间戳须递增，重复和乱序不改变状态。`ttl_ms`（默认 5000）在事件模式只限制报文到达时的年龄，超前最多 1000 ms。接收端回传 `ack`、`belt`、`sent_ms`、`mask`、`count` 和 `preview`。联调事件不会进入生产，关闭联调也不继承信号。用命令行测试时分别运行：
+每条带独立接收 `start` 和 `end`。同一带时间戳须递增，重复和乱序不改变状态。`ttl_ms`（默认 5000）在事件模式只限制报文到达时的年龄，超前最多 1000 ms。接收端回传 `ack`、`belt`、`sent_ms`、`mask`、`count` 和 `preview`。`preview:true` 表示仅已预览，不能当成正式生产回执。用命令行测试时分别运行：
 
 ```text
 python feed-preview.py <工控机IPv4> <仪器站号> A start

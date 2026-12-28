@@ -56,7 +56,7 @@ class FeedPreview : Form {
         channel=new ComboBox{Location=new Point(28,72),Size=new Size(222,38),DropDownStyle=ComboBoxStyle.DropDownList,Font=new Font("Microsoft YaHei UI",11)};
         channel.Items.AddRange(new[]{"无线组网 · Tailscale","网线直连"});Controls.Add(channel);
         path=Line(263,68,450,36,"",10,Muted);
-        Line(28,114,669,32,"工控机先点“开始监听联调”。每条带各发一次开始和结束，中间无需重复发送。",10,Ink);
+        Line(28,114,669,32,"工控机静止时常驻监听。每条带各发一次开始和结束，中间无需重复发送。",10,Ink);
         for(int i=0;i<2;i++) {
             string lane="AB".Substring(i,1);int y=160+i*62;
             Line(29,y,90,45,lane+" 带",13,Ink,true);
@@ -71,7 +71,7 @@ class FeedPreview : Form {
         correction=new NumericUpDown{Minimum=-60000,Maximum=60000,Increment=100,Value=int.Parse(cfg[4]),Location=new Point(156,293),Width=105,Font=new Font("Microsoft YaHei UI",10)};Controls.Add(correction);
         Line(281,291,420,31,"站号："+cfg[0],10,Muted);
         result=Line(28,335,682,48,"",11,Teal,true);
-        Line(28,389,680,35,"状态取自最后一次回执。重新监听后请重新发开始。此工具不允许真实移位或出光。",10,Muted);
+        Line(28,389,680,35,"显示上次回执。服务重启或换网后需重新发送；测试信号不驱动电机或激光。",10,Muted);
         channel.SelectedIndexChanged+=delegate {known=active=0;int i=channel.SelectedIndex==0?5:1;path.Text=(i==5?"无线  ":"有线  ")+cfg[i]+"  →  "+cfg[i+1]+":"+cfg[3];Done("等待发送 · 请先核对工控机联调通道",true);};
         channel.SelectedIndex=0;
         wait.Tick+=delegate {
@@ -79,7 +79,7 @@ class FeedPreview : Form {
                 if(pending.Available>0) {
                     var ack=Receive(pending,stamp,belt,action);active=ack.mask;known|=active|(1<<("AB".IndexOf(belt)));
                     Done("工控机已确认  ·  "+belt+" 带"+(action=="start"?"开始":"结束")+"  ·  第 "+ack.count+" 条事件  ·  "+DateTime.Now.ToString("HH:mm:ss"),true);
-                }else if(DateTime.UtcNow>=deadline)Done("未收到回执，请核对监听、通道、测点带号及校时。未自动重发。",false);
+                }else if(DateTime.UtcNow>=deadline)Done("未收到回执，请核对工控机静止模式、监听地址和校时。未自动重发。",false);
             }catch(Exception e){Done(e.Message,false);}
         };
         FormClosing+=delegate {wait.Stop();if(pending!=null)pending.Close();};

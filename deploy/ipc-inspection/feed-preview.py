@@ -1,10 +1,10 @@
-"""Send exactly one test-only feed event and wait for the calibration listener's receipt."""
+"""Send exactly one test-only feed event and wait for the resident listener's receipt."""
 import argparse
 import json
 import socket
 import time
 
-parser = argparse.ArgumentParser(description='向工控机联调窗口发送一条来料开始或结束事件')
+parser = argparse.ArgumentParser(description='向静止模式工控机发送一条来料开始或结束事件')
 parser.add_argument('ipc', help='工控机 IPv4')
 parser.add_argument('station', help='联调页显示的仪器站号')
 parser.add_argument('belt', choices=['A', 'B'])

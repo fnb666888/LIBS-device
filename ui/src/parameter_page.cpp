@@ -208,8 +208,8 @@ ParameterPage::ParameterPage(const PipeClient& client, QWidget* parent) : QWidge
     calibration_ = new CalibrationPanel(client, host);
     grid->addWidget(calibration_, 0, 0, 1, 2);
     connect(top, &QPushButton::clicked, this, [this] { scroll_->verticalScrollBar()->setValue(0); });
-    connect(feed, &QPushButton::clicked, this, [this, feed] {
-        calibration_->show_feed(feed->property("previewOnce").toBool());
+    connect(feed, &QPushButton::clicked, this, [this] {
+        calibration_->show_feed();
         QTimer::singleShot(0, this, [this] {
             scroll_->verticalScrollBar()->setValue(calibration_->feed_offset());
         });

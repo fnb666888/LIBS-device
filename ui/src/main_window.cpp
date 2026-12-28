@@ -859,6 +859,14 @@ void MainWindow::render_buttons(const MachineSnapshot& s) {
     fields << (active?QStringLiteral("自动巡检") : busy?QStringLiteral("手动检测"):QStringLiteral("静止调参"));
     const auto pos=v.value("position").toString();
     if (active && !pos.isEmpty()) fields << QStringLiteral("当前：%1 带").arg(pos);
+    const auto feed=v.value("feed_input").toObject();
+    if(feed.value("listening").toBool()) {
+        const auto mask=feed.value("feed_mask").toInt(-1);
+        QString label=feed.value("preview").toBool()?"来料监听中（仅预览）":"来料监听中";
+        if(mask>=0)label+=QString("  %1A %2 · B %3").arg(feed.value("test").toBool()?"测试 ":"",mask&1?"有料":"无料",mask&2?"有料":"无料");
+        else label+=" · 等待信号";
+        fields<<label;
+    } else if(!feed.isEmpty())fields<<(feed.value("configured").toBool()?"来料监听重试中":"来料地址未配置");
     fields << v.value("detail").toString();
     if (active && !pos.isEmpty() && v.value("visit").toInt()>0) {
         fields << QStringLiteral("第 %1 轮 · %2 / %3 秒 · %4 帧").arg(v.value("round").toInt())

@@ -28,9 +28,7 @@ int main(int argc, char** argv) {
         QTimer::singleShot(1100, &window, [&window] {
             QMetaObject::invokeMethod(&window,"show_parameter_page",Qt::DirectConnection);
             if (auto* b=window.findChild<QPushButton*>("feedPreview")) {
-                b->setProperty("previewOnce",true);
                 b->click();
-                b->setProperty("previewOnce",false);
             }
         });
     }

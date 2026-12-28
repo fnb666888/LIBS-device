@@ -150,51 +150,91 @@ struct Inspection::Impl {
     std::string task, phase, detail;
     explicit Impl(Runtime& owner,const std::string& dir):rt(owner),path(dir+"/inspection.json"),hold(dir+"/inspection.hold") {}
     ~Impl() { close_input(); if (winsock) WSACleanup(); }
+    // The worker owns the socket even without a Qt session. Only this small copy is
+    // exposed to status readers; never hold a UI lock while receiving a datagram.
+    Value input_view=json::object(), history=json::array();
+    std::atomic<int> last_wire_mask{-1};
+    bool test_feed=false, temporary=false;
+    Tick refresh_config=0, production_since=0;
+    void report_input(bool preview, int error=0) {
+        auto v=json::object();
+        v.set("listening",socket_!=INVALID_SOCKET);v.set("preview",preview);
+        v.set("configured",cfg.network);v.set("port",cfg.port);v.set("temporary",temporary);
+        v.set("feed_mask",last_wire_mask.load());v.set("event_count",double(feed.event_count));
+        v.set("test",test_feed);v.set("sent_ms",double(feed.stamp));v.set("history",history);
+        if (error) v.set("socket_error",error);
+        if (feed.event_count) {
+            v.set("event",feed.event_start?"start":"end");v.set("belt",cfg.name(feed.event_belt));
+        }
+        std::lock_guard<std::mutex> lock(snapshot_mutex);input_view=std::move(v);
+    }
     void close_input() {
         if (socket_!=INVALID_SOCKET) closesocket(socket_);
         socket_=INVALID_SOCKET; feed={};preview_plan={};test_feed=false;last_wire_mask=-1;
+        history=json::array();next_bind=0;
     }
-    // Source reports occupancy only. There is no remote movement or emission command.
-    std::atomic<bool> test_feed{false};
-    std::atomic<int> last_wire_mask{-1};
-    Tick preview_until=0;
+    void reset_input(bool preview) {
+        close_input();
+        production_since=preview?0:wall_clock_ms();
+        if (cfg.network) read_feed(preview); else report_input(preview);
+    }
+    void apply_idle_config(const Config& next, bool transient=false) {
+        const bool same=cfg.network && next.network && cfg.local.sin_addr.s_addr==next.local.sin_addr.s_addr &&
+            cfg.source.s_addr==next.source.s_addr && cfg.port==next.port && cfg.events==next.events && cfg.ttl==next.ttl;
+        cfg=next;temporary=transient;preview_plan={};
+        if (!same || socket_==INVALID_SOCKET) reset_input(true);
+        else report_input(true); // Edits unrelated to networking must not lose a start event.
+    }
     int read_feed(bool preview=false) {
         std::lock_guard<std::mutex> lock(signal_mutex);
         const auto now=monotonic_ms();
+        bool changed=false;
+        auto failed=[&](int error){
+            close_input();next_bind=now+3000;report_input(preview,error);return -1;
+        };
+        if (!cfg.network) return -1;
         if (socket_==INVALID_SOCKET) {
-            if (!winsock || now<next_bind) return -1;
-            next_bind=now+3000;
+            if (now<next_bind) return -1;
+            if (!winsock) return failed(WSANOTINITIALISED);
             socket_=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP); u_long nonblocking=1;
             if (socket_==INVALID_SOCKET || ioctlsocket(socket_,FIONBIO,&nonblocking) ||
-                bind(socket_,reinterpret_cast<const sockaddr*>(&cfg.local),sizeof(cfg.local))) {
-                close_input(); return -1;
-            }
+                bind(socket_,reinterpret_cast<const sockaddr*>(&cfg.local),sizeof(cfg.local)))
+                return failed(WSAGetLastError());
+            changed=true;
         }
         for (int i=0;i<32;++i) {
             char buf[1024]; sockaddr_in peer{}; int length=sizeof(peer);
             int n=recvfrom(socket_,buf,sizeof(buf),0,reinterpret_cast<sockaddr*>(&peer),&length);
             if (n==SOCKET_ERROR) {
-                if (WSAGetLastError()!=WSAEWOULDBLOCK) { close_input(); return -1; }
+                const int error=WSAGetLastError();
+                if (error==WSAEMSGSIZE || error==WSAECONNRESET) continue;
+                if (error!=WSAEWOULDBLOCK) return failed(error);
                 break;
             }
             if (peer.sin_addr.s_addr!=cfg.source.s_addr) continue;
             Value v;
-            if (json::parse(std::string(buf,n),v).ok) {
-                if (feed.accept(v,rt.config().station_id,wall_clock_ms(),now,cfg.ttl,preview,cfg.events)) {
-                    if (feed.event_count) {
-                        auto ack=json::object();
-                        ack.set("ack",v["event"]);ack.set("belt",v["belt"]);ack.set("sent_ms",v["sent_ms"]);
-                        ack.set("mask",feed.mask);ack.set("preview",preview);ack.set("count",double(feed.event_count));
-                        const auto text=json::stringify(ack);
-                        sendto(socket_,text.data(),int(text.size()),0,reinterpret_cast<sockaddr*>(&peer),length);
-                    }
-                    test_feed=v["test"].as_bool();
-                    if (guarded_belt && !(feed.mask&point_bit(guarded_belt))) revoked=true;
-                }
+            if (!json::parse(std::string(buf,n),v).ok) continue;
+            // A queued/delayed start from before activation cannot arm a new run.
+            if (!preview && v["sent_ms"].as_number()<production_since) continue;
+            const auto received=wall_clock_ms();
+            if (!feed.accept(v,rt.config().station_id,received,now,cfg.ttl,preview,cfg.events)) continue;
+            changed=true;test_feed=v["test"].as_bool();
+            if (feed.event_count) {
+                auto ack=json::object();
+                ack.set("ack",v["event"]);ack.set("belt",v["belt"]);ack.set("sent_ms",v["sent_ms"]);
+                ack.set("mask",feed.mask);ack.set("preview",preview);ack.set("count",double(feed.event_count));
+                const auto text=json::stringify(ack);
+                const auto sent=sendto(socket_,text.data(),int(text.size()),0,reinterpret_cast<sockaddr*>(&peer),length);
+                ack.set("ack_sent",sent==int(text.size()));ack.set("received_ms",double(received));ack.set("test",test_feed);
+                if (history.as_array().size()==8) history.as_array().erase(history.as_array().begin());
+                history.push_back(ack);
+                rt.log().write(logging::RecordKind::state_change,preview?"静止来料预览":"自动巡检来料",ack);
             }
+            if (!preview && guarded_belt && !(feed.mask&point_bit(guarded_belt))) revoked=true;
         }
-        last_wire_mask=feed.current(now);
-        return last_wire_mask.load();
+        const int mask=feed.current(now);
+        if (mask!=last_wire_mask.exchange(mask) || changed) report_input(preview);
+        return mask;
     }
     int guarded_belt=0;
     void drain() {
@@ -261,7 +301,8 @@ struct Inspection::Impl {
         const bool safe=halt_laser();
         if (!safe) { why+="；激光停机未确认"; latch=true; }
         if (latch) persist_hold(why);
-        close_input();finish_round(why);position=origin=target=0;signal=-1;
+        if (closing || rt.shutdown_requested()) close_input(); else reset_input(true);
+        finish_round(why);position=origin=target=0;signal=-1;
         const auto s=rt.measurement()->status();
         Value totals=json::object();totals.set("task_id",task);totals.set("reason",why);
         totals.set("ended_ms",double(wall_clock_ms()));totals.set("started_ms",double(began));
@@ -281,7 +322,8 @@ struct Inspection::Impl {
     void begin() {
         plan={};position=target=moving=0;signal=-1;next_bind=0;have_params=false;
         began=wall_clock_ms();task=rt.config().station_id+"-"+std::to_string(began);
-        initial=rt.measurement()->status();enabled=true;
+        initial=rt.measurement()->status();temporary=false;refresh_config=0;
+        reset_input(!cfg.missing.empty());enabled=true;
         publish(cfg.missing.empty()?"starting":"setup",cfg.missing.empty()?"正在核对巡检条件":"等待配置："+cfg.missing);
     }
     bool can_acquire(int belt,Tick after,Tick deadline) {
@@ -375,12 +417,15 @@ struct Inspection::Impl {
     }
     void tick() {
         if (!cfg.missing.empty()) {
-            if (monotonic_ms()<next_bind) return;
+            read_feed(true);
+            if (monotonic_ms()<refresh_config) return;
+            refresh_config=monotonic_ms()+3000;
             Config updated;updated.read(path,rt.config());
             if (!updated.automatic) return;
-            cfg=updated;next_bind=monotonic_ms()+3000;
-            if (!cfg.missing.empty()) {publish("setup","等待配置："+cfg.missing);return;}
-            next_bind=0;
+            if (!updated.missing.empty()) {
+                apply_idle_config(updated);publish("setup","等待配置："+cfg.missing);return;
+            }
+            cfg=updated;reset_input(false);
         }
         signal=read_feed();
         const auto r=rt.device_readings();const auto now=monotonic_ms();const auto& m=r["motor"];
@@ -440,10 +485,7 @@ struct Inspection::Impl {
             }
             if (!enabled) {
                 std::lock_guard<std::mutex> step(step_mutex);
-                if (!enabled && preview_until) {
-                    if (monotonic_ms()>=preview_until) { close_input();preview_until=0; }
-                    else read_feed(true);
-                }
+                if (!enabled && !ending && !closing && cfg.network) read_feed(true);
             }
             std::this_thread::sleep_for(50ms);
         }
@@ -457,7 +499,10 @@ void Inspection::launch() {
     WSADATA w{};x.winsock=WSAStartup(MAKEWORD(2,2),&w)==0;
     x.cfg.read(x.path,x.rt.config());
     if (x.cfg.automatic && !std::filesystem::exists(x.hold)) x.begin();
-    else x.publish("idle",std::filesystem::exists(x.hold)?"已停用，等待本机重新启用":"静止调参");
+    else {
+        x.reset_input(true);
+        x.publish("idle",std::filesystem::exists(x.hold)?"已停用，等待本机重新启用":"静止调参");
+    }
     x.worker=std::thread([&x]{x.run();});
 }
 void Inspection::shutdown() {
@@ -467,14 +512,24 @@ void Inspection::shutdown() {
 }
 bool Inspection::active() const {return impl_->enabled || impl_->ending;}
 json::Value Inspection::status() const {
-    std::lock_guard<std::mutex> l(impl_->snapshot_mutex);return impl_->snapshot;
+    std::lock_guard<std::mutex> l(impl_->snapshot_mutex);
+    auto out=impl_->snapshot;out.set("feed_input",impl_->input_view);return out;
 }
 libs::Result<json::Value> Inspection::calibration(const Value& args) {
     auto& x=*impl_;
-    if (active()) return problem("请先在主界面停止巡检，再进入标定");
+    const auto& op=args["action"].as_string();
+    if (active()) {
+        if (op!="live" && op!="load") return problem("请先在主界面停止巡检，再修改标定");
+        auto out=status()["feed_input"];out.set("readonly",true);out.set("station_id",x.rt.config().station_id);
+        if (op=="load") {
+            std::ifstream file(x.path,std::ios::binary);std::ostringstream bytes;bytes<<file.rdbuf();Value c=json::object();
+            if (file && (!json::parse(bytes.str(),c).ok || !c.is_object())) return problem("巡检配置损坏");
+            out.set("config",c);
+        }
+        return out;
+    }
     std::lock_guard<std::mutex> step(x.step_mutex);
     if (active() || x.closing || x.rt.shutdown_requested()) return problem("当前不可标定");
-    const auto& op=args["action"].as_string();
     const auto r=x.rt.device_readings();const auto now=monotonic_ms();
     const auto& motor=r["motor"];const auto& dist=r["rangefinder"];
     auto out=json::object();
@@ -508,23 +563,23 @@ libs::Result<json::Value> Inspection::calibration(const Value& args) {
                     MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) return problem("无法保存标定文件");
             out.set("missing",draft.missing);
         }
-        x.close_input();x.cfg=draft;x.next_bind=0;x.preview_until=0;
         if (op=="listen") {
-            x.read_feed(true);
-            if (x.socket_==INVALID_SOCKET) return problem("无法监听该地址，请检查本机 IP 和端口占用");
-            x.preview_until=now+30000;
+            // Compatibility with an older Qt: temporary endpoints never replace the saved ones.
+            x.apply_idle_config(draft,true);
+            if (x.socket_==INVALID_SOCKET) {
+                Config saved;saved.read(x.path,x.rt.config());x.apply_idle_config(saved);
+                return problem("无法监听该地址，请检查本机 IP 和端口占用");
+            }
         } else {
-            x.signal=-1;x.position=x.target=0;
+            x.apply_idle_config(draft);x.signal=-1;x.position=x.target=0;
             x.publish("idle",x.cfg.missing.empty()?"标定已保存，等待本机启用":"标定待完成："+x.cfg.missing);
         }
     } else if (op=="unlisten") {
-        x.close_input();x.preview_until=0;
+        if (x.temporary) {Config saved;saved.read(x.path,x.rt.config());x.apply_idle_config(saved);}
     } else if (op!="live") return problem("未知标定操作");
-    if (x.preview_until>now) {
-        x.preview_until=now+30000;
-        out.set("listening",x.socket_!=INVALID_SOCKET);
-        out.set("feed_mask",x.feed.current(now));out.set("test",x.test_feed.load());
-        out.set("sent_ms",double(x.feed.stamp));
+    const auto input=status()["feed_input"];
+    for(const auto& entry:input.as_object())out.set(entry.first,entry.second);
+    if (x.socket_!=INVALID_SOCKET) {
         const int point=x.cfg.endpoint(motor);
         out.set("point",point);
         if (point && out["stopped"].as_bool()) out.set("position",x.cfg.name(point));
@@ -563,11 +618,10 @@ libs::VoidResult Inspection::enable() {
     if (x.rt.measurement()->running() || x.rt.measurement()->stop_unconfirmed() ||
         x.rt.motor_status()["jog_requested"].as_bool() || x.rt.motor_status()["stop_pending"].as_bool())
         return problem("请先停止手动作业并核对停机状态");
-    x.close_input();x.preview_until=0;
-    x.cfg=Config{};x.cfg.read(x.path,x.rt.config());
-    if (!x.cfg.automatic) return problem("请完成现场巡检配置后再启用");
-    if (x.cfg.calibrated && !x.cfg.missing.empty()) return problem("标定未完成："+x.cfg.missing);
-    std::filesystem::remove(x.hold);x.begin();return {};
+    Config saved;saved.read(x.path,x.rt.config());
+    if (!saved.automatic) return problem("请完成现场巡检配置后再启用");
+    if (saved.calibrated && !saved.missing.empty()) return problem("标定未完成："+saved.missing);
+    std::filesystem::remove(x.hold);x.cfg=saved;x.begin();return {};
 }
 libs::VoidResult Inspection::stop() {
     auto& x=*impl_;x.ending=true;x.revoked=true;x.enabled=false;

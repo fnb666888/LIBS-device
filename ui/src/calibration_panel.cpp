@@ -6,6 +6,7 @@
 #include <QGridLayout>
 #include <QFile>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -59,7 +60,7 @@ CalibrationPanel::CalibrationPanel(const PipeClient& client,QWidget* parent):QFr
     auto* footer=new QHBoxLayout;auto_=new QCheckBox("允许开机值守");footer->addWidget(auto_);
     note_=hint("正在载入工控机配置…");note_->setMinimumHeight(38);footer->addWidget(note_,1);
     save_=button("保存标定");save_->setObjectName("primary");footer->addWidget(save_);box->addLayout(footer);
-    connect(save_,&QPushButton::clicked,this,[this]{request("save");});
+    connect(save_,&QPushButton::clicked,this,[this]{save_config();});
     ticker_=new QTimer(this);connect(ticker_,&QTimer::timeout,this,[this]{read(loaded_?"live":"load");});
     refresh_controls();
 }
@@ -154,11 +155,7 @@ void CalibrationPanel::make_points(QVBoxLayout* v) {
     connect(inverted_,&QCheckBox::toggled,this,[this]{verify_->setChecked(false);});
     update_routes();
 }
-void CalibrationPanel::show_feed(bool preview){
-    toggle_->setChecked(true);
-    if(!preview)return;
-    preview_=true;read(loaded_?"live":"load");
-}
+void CalibrationPanel::show_feed(){toggle_->setChecked(true);}
 int CalibrationPanel::feed_offset() const {return y()+feed_->mapTo(this,QPoint()).y()-8;}
 void CalibrationPanel::make_signal(QVBoxLayout* box) {
     feed_=new QWidget;box->addWidget(feed_);feed_->hide();
@@ -173,7 +170,7 @@ void CalibrationPanel::make_signal(QVBoxLayout* box) {
     add(1,0,"UDP 端口",number("port",65535,""));add(1,2,"允许报文延迟",number("ttl_ms",60000," ms"));
     add(2,0,"单轮累计采集",number("round_s",86400," s"));add(2,2,"多带轮换间隔",number("dwell_s",86400," s"));v->addLayout(g);
     add(3,0,"正式来料模式",choice("feed_mode",{"开始 / 结束事件","周期快照（兼容）"},{"events","snapshot"}));
-    profile_=new ScrollSafe<QComboBox>;
+    profile_=new ScrollSafe<QComboBox>;profile_->addItem("自定义地址",QJsonObject{});
     QFile file("data/feed-preview-profiles.json");
     if(file.open(QIODevice::ReadOnly)) {
         const auto profiles=QJsonDocument::fromJson(file.readAll()).object();
@@ -183,13 +180,17 @@ void CalibrationPanel::make_signal(QVBoxLayout* box) {
                 profile_->addItem(QString(name)=="wireless"?"无线组网 · Tailscale":"网线直连",obj);
         }
     }
-    profile_->addItem("使用上方地址",QJsonObject{});
-    add(3,2,"联调通道",profile_);
-    connect(profile_,&QComboBox::currentIndexChanged,this,[this]{if(last_.value("listening").toBool())request("unlisten");});
-    auto* controls=new QHBoxLayout;auto* listen=button("开始监听联调");auto* stop=button("结束监听");controls->addWidget(listen);controls->addWidget(stop);controls->addStretch();v->addLayout(controls);
-    connect(listen,&QPushButton::clicked,this,[this]{request("listen");});connect(stop,&QPushButton::clicked,this,[this]{request("unlisten");});
-    network_=hint("未监听");network_->setStyleSheet("font-size:16px;font-weight:600;color:#155e74;background:#edf8fb;padding:10px;");v->addWidget(network_);
-    v->addWidget(hint("每条带开始、结束各发一次。两次之间保持状态，允许报文延迟不限制来料时长。\n无线或网线预设只用于联调，不改正式地址。预览显示选带和判矿条件，不驱动设备。"));v->addStretch();
+    add(3,2,"地址预设",profile_);
+    connect(profile_,&QComboBox::activated,this,[this]{
+        const auto p=profile_->currentData().toJsonObject();if(p.isEmpty())return;
+        local_->setText(p.value("listen_ipv4").toString());source_->setText(p.value("source_ipv4").toString());
+        combos_["feed_mode"]->setCurrentIndex(0);
+        note_->setText("已填入地址。点击「保存标定」后切换监听通道。");
+    });
+    for(auto* edit:{local_,source_})connect(edit,&QLineEdit::textEdited,this,[this]{profile_->setCurrentIndex(0);});
+    network_=hint("读取监听状态…");network_->setStyleSheet("font-size:15px;font-weight:600;color:#155e74;background:#edf8fb;padding:8px;");v->addWidget(network_);
+    history_=hint("");history_->setTextInteractionFlags(Qt::TextSelectableByMouse);v->addWidget(history_);
+    v->addWidget(hint("保存后由工控机常驻监听，关掉界面也能收信号。静止时只显示；启用巡检后需重新发送正式来料。"));
 }
 void CalibrationPanel::call(const QString& name,QJsonObject args,Reply done) {
     auto client=client_;QPointer<CalibrationPanel> self(this);
@@ -204,7 +205,7 @@ void CalibrationPanel::set_availability(bool manual, bool forward, bool reverse)
     manual_=manual;forward_=forward;reverse_=reverse;refresh_controls();
 }
 void CalibrationPanel::refresh_controls(){
-    const bool ready=loaded_ && manual_ && !last_.isEmpty() && !saving_;
+    const bool ready=loaded_ && manual_ && !last_.isEmpty() && !last_.value("readonly").toBool() && !saving_;
     const bool idle=ready && !pending_ && !tracking_ && collecting_<0;
     const bool stopped=last_.value("laser_off").toBool() && last_.value("stopped").toBool();
     // Stop is on the fixed parameter toolbar, outside the form disabled during a jog.
@@ -224,9 +225,8 @@ void CalibrationPanel::showEvent(QShowEvent* e){
     QFrame::showEvent(e);ticker_->start(750);read(loaded_?"live":"load");
 }
 void CalibrationPanel::hideEvent(QHideEvent* e){
-    ++revision_;ticker_->stop();preview_=false;
-    if(listening_)call("calibration",{{"action","unlisten"}},{});
-    listening_=false;last_={};completed_={};tracking_=false;tracked_.clear();
+    ++revision_;ticker_->stop();
+    last_={};completed_={};tracking_=false;tracked_.clear();
     if(collecting_>=0){collecting_=-1;note_->setText("空带采样已中断，请重新取值。");}
     live_->setText("正在读取工控机状态…");refresh_controls();QFrame::hideEvent(e);
 }
@@ -239,7 +239,7 @@ void CalibrationPanel::read(const QString& action) {
         if(!isVisible() || revision!=revision_)return;
         if(!ok){
             last_={};live_->setText("状态未知");note_->setText(msg);tracking_=false;completed_={};tracked_.clear();
-            collecting_=-1;network_->setText("联调状态未知");
+            collecting_=-1;network_->setText("监听状态未知");history_->clear();
             for(auto* label:height_){label->setText("未知");label->setToolTip({});}
             refresh_controls();return;
         }
@@ -250,10 +250,6 @@ void CalibrationPanel::read(const QString& action) {
             note_->setText("可以分次保存。保存后保持静止，自动巡检在主界面启用。");
         }
         show_live(data);refresh_controls();
-        if(preview_ && manual_){
-            preview_=false;
-            if(!profile_->currentData().toJsonObject().isEmpty())request("listen");
-        }
     });
 }
 QJsonObject CalibrationPanel::draft() const {
@@ -282,6 +278,12 @@ void CalibrationPanel::load(const QJsonObject& c) {
     for(const auto& [k,val]:QMap<QString,int>{{"port",45130},{"ttl_ms",5000},{"round_s",900},{"dwell_s",1800}}.asKeyValueRange())
         if(!fields_[k]->value())fields_[k]->setValue(val);
     local_->setText(c.value("listen_ipv4").toString());source_->setText(c.value("source_ipv4").toString());
+    profile_->setCurrentIndex(0);
+    for(int i=1;i<profile_->count();++i){
+        const auto preset=profile_->itemData(i).toJsonObject();
+        if(local_->text()==preset.value("listen_ipv4").toString() && source_->text()==preset.value("source_ipv4").toString())
+            profile_->setCurrentIndex(i);
+    }
     inverted_->setChecked(c.value("di_active_low").toBool());auto_->setChecked(c.value("automatic").toBool(true));
     verify_->setChecked(c.value("layout_version").toInt()==4 && c.value("endpoints_verified").toBool());
 }
@@ -318,18 +320,32 @@ void CalibrationPanel::show_live(const QJsonObject& d) {
             note_->setText("停机已回读。核对实际停稳位置后，点击「采用本次计时」。");
         }
     }
-    listening_=d.value("listening").toBool();
     const int mask=d.value("feed_mask").toInt(-1);
-    if(!d.value("listening").toBool())network_->setText("未监听 · 点击「开始监听联调」预览来料");
-    else if(mask<0)network_->setText("正在监听 · 等待来料事件");
+    QString state;
+    if(!d.value("configured").toBool())state="未设置监听地址 · 选择地址预设后保存标定";
+    else if(!d.value("listening").toBool())state=QString("监听失败（%1），正在重试 · 核对本机 IP 和端口占用").arg(d.value("socket_error").toInt());
     else {
-        QStringList bits;
-        for(int i=0;i<2;++i)
-            bits<<QString(QChar('A'+i))+((mask&(1<<i))?" 有料":" 无料");
-        QString text=(d.value("test").toBool()?QString("测试"):QString("现场"))+"   |   "+bits.join("   ·   ")+"   |   "+QDateTime::fromMSecsSinceEpoch(qint64(d.value("sent_ms").toDouble())).toString("HH:mm:ss.zzz");
-        if(d.contains("event")) text+=QString("   |   %1 %2 · 第 %3 次\n%4").arg(d.value("belt").toString(),
-            d.value("event").toString()=="start"?"开始":"结束").arg(d.value("event_count").toInt()).arg(d.value("decision").toString());
-        network_->setText(text);
+        state=QString("UDP %1 监听中  ·  ").arg(d.value("port").toInt())+(d.value("preview").toBool()?"仅预览":"自动巡检");
+        if(mask<0)state+="  ·  等待来料信号";
+        else {
+            state+=d.value("test").toBool()?"  ·  测试":"  ·  现场";
+            state+=QString("  ·  A 带 %1  ·  B 带 %2").arg(mask&1?"有料":"无料",mask&2?"有料":"无料");
+            if(d.contains("decision"))state+="\n"+d.value("decision").toString();
+        }
+    }
+    network_->setText(state);
+    const auto history=d.value("history").toArray();QStringList rows;
+    for(int i=int(history.size())-1;i>=0;--i){
+        const auto row=history.at(i).toObject();
+        rows<<QString("%1     第 %2 条     %3     %4 带%5     %6").arg(
+            QDateTime::fromMSecsSinceEpoch(qint64(row.value("received_ms").toDouble())).toString("HH:mm:ss.zzz"),
+            QString::number(row.value("count").toInt()),row.value("test").toBool()?"测试":"现场",row.value("belt").toString(),
+            row.value("ack").toString()=="start"?"开始":"结束",row.value("ack_sent").toBool()?"已发回执":"回执发送失败");
+    }
+    history_->setText(rows.isEmpty()?"暂无收发记录":rows.join("\n"));
+    if(d.value("readonly").toBool()){
+        live_->setText("自动巡检中 · 来料记录只读，停止巡检后可标定");
+        collecting_=-1;tracking_=false;completed_={};tracked_.clear();
     }
     for(int i=0;i<2;++i){
         const auto pin=combos_["di_"+QString::number(i+1)]->currentData().toInt();
@@ -388,24 +404,15 @@ void CalibrationPanel::trial(const QString& pair) {
         refresh_controls();
     });
 }
-void CalibrationPanel::request(const QString& action) {
+void CalibrationPanel::save_config() {
     if(collecting_>=0 || pending_ || tracking_ || saving_ || !manual_){note_->setText("请等待当前标定结束。");return;}
     ++revision_;auto c=draft();saving_=true;refresh_controls();
-    if(action=="listen") {
-        const auto profile=profile_->currentData().toJsonObject();
-        if(!profile.isEmpty()) {
-            c["listen_ipv4"]=profile.value("listen_ipv4");c["source_ipv4"]=profile.value("source_ipv4");
-            c["feed_mode"]="events";
-        }
-    }
-    call("calibration",{{"action",action},{"config",c}},[this,action](const auto& o,bool ok,const auto& err){
+    call("calibration",{{"action","save"},{"config",c}},[this](const auto& o,bool ok,const auto& err){
         saving_=false;refresh_controls();
         if(!ok){note_->setText(err);return;}
-        listening_=o.value("listening").toBool();
-        if(listening_ && !isVisible())call("calibration",{{"action","unlisten"}},{});
-        if(action=="save") {
-            auto missing=o.value("missing").toString();note_->setText(missing.isEmpty()?"标定已保存，自动巡检尚未启动。":"已保存，仍需补齐："+missing);
-        } else note_->setText(action=="listen"?"仅监听，不启动测量或移位。修改地址或带号后请重新开始监听。":"已结束监听。");
+        show_live(o);refresh_controls();
+        const auto missing=o.value("missing").toString();
+        note_->setText(missing.isEmpty()?"标定已保存，自动巡检尚未启动。":"已保存，仍需补齐："+missing);
     });
 }
 } // namespace libs::ui
