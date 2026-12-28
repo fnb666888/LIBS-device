@@ -1,4 +1,5 @@
 #include "parameter_page.hpp"
+#include "calibration_panel.hpp"
 
 #include <algorithm>
 #include <QApplication>
@@ -19,6 +20,7 @@
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 #include <QWheelEvent>
+#include <QTimer>
 
 #include "device_status_page.hpp"
 #include "widgets.hpp"
@@ -168,21 +170,28 @@ const ParameterPage::FieldSpec* ParameterPage::range_specs(std::size_t& count) {
     return fields;
 }
 
-ParameterPage::ParameterPage(QWidget* parent) : QWidget(parent) {
+ParameterPage::ParameterPage(const PipeClient& client, QWidget* parent) : QWidget(parent) {
     setObjectName(QStringLiteral("parameterPage"));
     setAccessibleName(QStringLiteral("仪器参数"));
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(24, 18, 24, 22);
     auto* toolbar = new QHBoxLayout;
-    toolbar->addWidget(make_hint(QStringLiteral("真机调试操作会下发到设备。正式检测使用已保存的激光和光谱参数。")), 1);
+    auto* top = new QPushButton(QStringLiteral("双带标定"), this);
+    auto* feed = new QPushButton(QStringLiteral("来料联调"), this);
+    feed->setObjectName(QStringLiteral("feedPreview"));
+    auto* devices = new QPushButton(QStringLiteral("设备调试"), this);
+    auto* stop = new QPushButton(QStringLiteral("停止电机"), this);
+    stop->setObjectName(QStringLiteral("stopBig"));
+    toolbar->addWidget(top);
+    toolbar->addWidget(feed);
+    toolbar->addWidget(devices);
+    toolbar->addStretch();
     refreshed_ = make_hint(QStringLiteral("等待读取设备"));
-    auto* calibration = new QPushButton(QStringLiteral("双带标定与来料联调"), this);
-    calibration->setObjectName(QStringLiteral("calibrationOpen"));
-    toolbar->addWidget(calibration);
     toolbar->addWidget(refreshed_);
     refresh_ = new QPushButton(QStringLiteral("刷新状态"), this);
     refresh_->setObjectName(QStringLiteral("ghost"));
     toolbar->addWidget(refresh_);
+    toolbar->addWidget(stop);
     outer->addLayout(toolbar);
     connect(refresh_, &QPushButton::clicked, this, &ParameterPage::refresh_requested);
     auto* scroll = new QScrollArea(this);
@@ -195,7 +204,19 @@ ParameterPage::ParameterPage(QWidget* parent) : QWidget(parent) {
     grid->setSpacing(16);
     grid->setColumnStretch(0, 1);
     grid->setColumnStretch(1, 1);
-    grid->setRowStretch(3, 1);
+    grid->setRowStretch(4, 1);
+    calibration_ = new CalibrationPanel(client, host);
+    grid->addWidget(calibration_, 0, 0, 1, 2);
+    connect(top, &QPushButton::clicked, this, [this] { scroll_->verticalScrollBar()->setValue(0); });
+    connect(feed, &QPushButton::clicked, this, [this, feed] {
+        calibration_->show_feed(feed->property("previewOnce").toBool());
+        QTimer::singleShot(0, this, [this] {
+            scroll_->verticalScrollBar()->setValue(calibration_->feed_offset());
+        });
+    });
+    connect(devices, &QPushButton::clicked, this, [this] { show_device("laser"); });
+    connect(stop, &QPushButton::clicked, calibration_, &CalibrationPanel::stop_motor);
+
 
     std::size_t count = 0;
     laser_.name = QStringLiteral("laser");
@@ -221,12 +242,12 @@ ParameterPage::ParameterPage(QWidget* parent) : QWidget(parent) {
     build_lamp_card();
     build_manual_controls();
 
-    grid->addWidget(laser_.card, 0, 0, Qt::AlignTop);
-    grid->addWidget(air_.card, 0, 1, Qt::AlignTop);
-    grid->addWidget(spectrometer_.card, 1, 0, Qt::AlignTop);
-    grid->addWidget(range_.card, 1, 1, Qt::AlignTop);
-    grid->addWidget(lamp_card_, 2, 0, Qt::AlignTop);
-    grid->addWidget(motor_.card, 2, 1, Qt::AlignTop);
+    grid->addWidget(laser_.card, 1, 0, Qt::AlignTop);
+    grid->addWidget(air_.card, 1, 1, Qt::AlignTop);
+    grid->addWidget(spectrometer_.card, 2, 0, Qt::AlignTop);
+    grid->addWidget(range_.card, 2, 1, Qt::AlignTop);
+    grid->addWidget(lamp_card_, 3, 0, Qt::AlignTop);
+    grid->addWidget(motor_.card, 3, 1, Qt::AlignTop);
     scroll->setWidget(host);
     outer->addWidget(scroll);
 
@@ -609,6 +630,8 @@ void ParameterPage::update_manual_controls() {
     set_control_enabled(motor_forward_, can_jog && frequency_saved && !data.value("forward_limit").toBool());
     set_control_enabled(motor_reverse_, can_jog && frequency_saved && !data.value("reverse_limit").toBool());
     set_control_enabled(motor_stop_, controls && !motor_pending_);
+    calibration_->set_availability(connected && !measuring_ && !measurement_command_pending_,
+                                   motor_forward_->isEnabled(), motor_reverse_->isEnabled());
     if (connected && data.value("opened").toBool() && !data.value("control_enabled").toBool()) {
         motor_.manual_feedback->setText(QStringLiteral("当前站点只读，点动未启用。"));
     }

@@ -1,8 +1,8 @@
 <RCC>
   <qresource prefix="/ui/icons">
-    <file alias="chevron-up.svg">assets/chevron-up.svg</file>
-    <file alias="chevron-down.svg">assets/chevron-down.svg</file>
-    <file alias="check.svg">assets/check.svg</file>
+    <file alias="chevron-up.png">assets/chevron-up.png</file>
+    <file alias="chevron-down.png">assets/chevron-down.png</file>
+    <file alias="check.png">assets/check.png</file>
   </qresource>
   <qresource prefix="/ui/help">
     <file alias="index.html">demo/index.html</file>

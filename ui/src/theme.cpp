@@ -72,10 +72,10 @@ QLineEdit:focus, QDoubleSpinBox:focus, QSpinBox:focus, QComboBox:focus { border-
 QLineEdit:disabled, QDoubleSpinBox:disabled, QSpinBox:disabled, QComboBox:disabled { background:#F4F7FB; color:#97A6B9; }
 QDoubleSpinBox::up-button, QSpinBox::up-button { width:24px; border-left:1px solid #E2E8F0; border-bottom:1px solid #E2E8F0; }
 QDoubleSpinBox::down-button, QSpinBox::down-button { width:24px; border-left:1px solid #E2E8F0; }
-QDoubleSpinBox::up-arrow, QSpinBox::up-arrow { image:url(:/ui/icons/chevron-up.svg); width:12px; height:12px; }
-QDoubleSpinBox::down-arrow, QSpinBox::down-arrow { image:url(:/ui/icons/chevron-down.svg); width:12px; height:12px; }
+QDoubleSpinBox::up-arrow, QSpinBox::up-arrow { image:url(:/ui/icons/chevron-up.png); width:12px; height:12px; }
+QDoubleSpinBox::down-arrow, QSpinBox::down-arrow { image:url(:/ui/icons/chevron-down.png); width:12px; height:12px; }
 QComboBox::drop-down { border:none; width:24px; }
-QComboBox::down-arrow { image:url(:/ui/icons/chevron-down.svg); width:12px; height:12px; }
+QComboBox::down-arrow { image:url(:/ui/icons/chevron-down.png); width:12px; height:12px; }
 QComboBox QAbstractItemView { background:white; border:1px solid #E2E8F0; selection-background-color:#EAF1FF; selection-color:#2563EB; }
 QFrame#parameterTile { background:#F8FAFD; border:1px solid #EAF0F7; border-radius:10px; }
 QLabel#parameterLabel { color:#53657D; font-size:13px; font-weight:600; }
@@ -95,7 +95,7 @@ QLabel#bannerDanger { background:#FFF0F2; color:#BD3E50; }
 QCheckBox { color:#53657D; background:transparent; spacing:8px; font-size:13px; }
 QCheckBox::indicator { width:16px; height:16px; border:1px solid #CAD5E2; border-radius:4px; background:white; }
 QCheckBox::indicator:hover { border-color:#2563EB; }
-QCheckBox::indicator:checked { background:#2563EB; border-color:#2563EB; image:url(:/ui/icons/check.svg); }
+QCheckBox::indicator:checked { background:#2563EB; border-color:#2563EB; image:url(:/ui/icons/check.png); }
 QScrollArea { border:none; background:transparent; }
 QScrollArea>QWidget>QWidget { background:transparent; }
 QScrollBar:vertical { width:8px; background:transparent; margin:2px; }

@@ -40,7 +40,7 @@ add_executable(libs-spectrum-ui WIN32
     src/main.cpp
     src/main_window.cpp
     src/parameter_page.cpp
-    src/calibration_dialog.cpp
+    src/calibration_panel.cpp
     src/help_page.cpp
     src/device_status_page.cpp
     src/theme.cpp
@@ -68,3 +68,13 @@ target_compile_options(libs-spectrum-ui PRIVATE -Wall -Wextra -Wpedantic)
 
 # 现场部署便利：exe 和它依赖的 Qt6 DLL 一起丢进 bin/ 便于拷贝。
 # （windeployqt 在 Windows 上按需跑，见 docs 的部署段。）
+
+# The panel regression uses an in-process PipeClient substitute, never the instrument pipe.
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(test-calibration-panel tests/test_calibration_panel.cpp src/calibration_panel.cpp)
+    target_include_directories(test-calibration-panel PRIVATE src)
+    target_link_libraries(test-calibration-panel PRIVATE Qt6::Widgets)
+    add_test(NAME calibration-panel COMMAND test-calibration-panel)
+    set_tests_properties(calibration-panel PROPERTIES TIMEOUT 35)
+endif()

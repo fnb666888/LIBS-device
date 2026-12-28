@@ -67,7 +67,7 @@ $sources = @(
     "src/main.cpp",
     "src/main_window.cpp",
     "src/parameter_page.cpp",
-    "src/calibration_dialog.cpp",
+    "src/calibration_panel.cpp",
     "src/help_page.cpp",
     "src/device_status_page.cpp",
   "src/spectrum_plot.cpp",

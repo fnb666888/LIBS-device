@@ -17,12 +17,14 @@ class QScrollArea;
 namespace libs::ui {
 
 class Card;
+class CalibrationPanel;
+class PipeClient;
 class StatusDot;
 
 class ParameterPage : public QWidget {
     Q_OBJECT
 public:
-    explicit ParameterPage(QWidget* parent = nullptr);
+    explicit ParameterPage(const PipeClient& client, QWidget* parent = nullptr);
     void apply_snapshot(const MachineSnapshot& snapshot);
     void apply_readings(const QJsonObject& readings, const QString& error);
     void finish_range_sample(const QJsonObject& reading, const QString& error);
@@ -117,6 +119,7 @@ private:
     QString range_summary(const QJsonObject& rules) const;
     void render_lamp();
 
+    CalibrationPanel* calibration_ = nullptr;
     Group laser_;
     Group spectrometer_;
     Group air_;

@@ -27,7 +27,7 @@ int main(int argc, char** argv) {
     if (app.arguments().contains(QStringLiteral("--preview-feed"))) {
         QTimer::singleShot(1100, &window, [&window] {
             QMetaObject::invokeMethod(&window,"show_parameter_page",Qt::DirectConnection);
-            if (auto* b=window.findChild<QPushButton*>("calibrationOpen")) {
+            if (auto* b=window.findChild<QPushButton*>("feedPreview")) {
                 b->setProperty("previewOnce",true);
                 b->click();
                 b->setProperty("previewOnce",false);
@@ -68,9 +68,6 @@ int main(int argc, char** argv) {
         if (page == QLatin1String("calibration") || page == QLatin1String("parameter") || page == QLatin1String("parameter_advanced") ||
             page == QLatin1String("parameter_connections"))
             QMetaObject::invokeMethod(&window, "show_parameter_page", Qt::DirectConnection);
-        if (page == QLatin1String("calibration")) QTimer::singleShot(1200,[&window]{
-            if(auto* b=window.findChild<QPushButton*>("calibrationOpen")) b->click();
-        });
         if (page == QLatin1String("device_status"))
             QMetaObject::invokeMethod(&window, "show_device_status_page", Qt::DirectConnection);
         if (page == QLatin1String("help"))
