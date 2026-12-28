@@ -13,7 +13,7 @@
 | `libs\algorithms\predict_worker.py` 和 `libs\python\python.exe` | `feature/ipc-inspection` · `src/algorithms/`、`measurement/prediction/model_inference.cpp` | 按需启动的本地矿石成分模型，区别于笔记本的故障诊断模型。现场脚本文件与仓库版校验不一致，未做等价性确认。 |
 | `%LOCALAPPDATA%\LIBS-DX-Monitor\libs-dx.exe telemetry-send` | `feature/anomaly-monitoring` · [relay.rs](../src/telemetry/relay.rs)、[ipc.rs](../src/telemetry/ipc.rs)、[captures.rs](../src/telemetry/captures.rs)、[wire.rs](../src/telemetry/wire.rs) | 独立只读发送服务。查询 `status`、`device_diagnostics/read`、`measurement_status`、`spectrum_stream/status`、`param_get`。从本地已落盘光谱计算强度。 |
 
-工控机根目录 `%USERPROFILE%\libs` 下 `site.json` 为设备连接，`data/parameters.json` 为工艺参数，`data/inspection.json` 为巡检标定，`data/inspection.hold` 为人工停用或故障保持，`data/run.jsonl` 为事件记录。`data/captures/A`、`B` 和 `data/predictions/A`、`B` 分别存储原谱和成分结果。联调网络预设 `data/feed-preview-profiles.json` 与正式巡检地址分离。目录名中的 v3 是安装路径，不能代替对实际版本的核查。
+工控机根目录 `%USERPROFILE%\libs` 下 `site.json` 为设备连接，`data/parameters.json` 为工艺参数，`data/inspection.json` 为巡检标定，`data/inspection.hold` 为人工停用或故障保持，`data/run.jsonl` 为事件记录。`data/captures/A`、`B` 和 `data/predictions/A`、`B` 分别存储原谱和成分结果。地址预设 `data/feed-preview-profiles.json` 供参数页选择，保存后静止预览与自动巡检共用 `data/inspection.json` 的收发地址。目录名中的 v3 是安装路径，不能代替对实际版本的核查。
 
 ## 笔记本：值守、交互和信号模拟
 
@@ -37,4 +37,4 @@
 
 - 先看笔记本本机状态接口的 `fresh`、`sample_at`、`received` 和 `link.missed`。`fresh=true` 只代表分钟快照及时收到，仍需检查 `ipc.businessd_reachable` 与当次 `errors`。本机 8792 接口由工作台附带 `X-Libs-Monitor: local` 请求头访问；直接粘贴到地址栏可能得到 403。
 - 如果 `status` 报 Windows 231，表示本机业务管道实例正忙。工控机发送程序只在建立连接时短暂等待，最多 6 次、合计 550 ms，仍在单次查询 4 秒超时内。恢复后读当次数据，记录恢复日志；若仍忙，保留原错误及缺测状态。已发送的查询不重放。
-- 笔记本模拟器收不到回执时，检查工控机「仪器参数 → 来料联调」是否显示「正在监听」。保存标定或离开参数页会结束联调；预览无人续期 30 秒后也会关闭。需重新选择对应通道并点击「开始监听联调」。模拟器只发测试事件，一条开始、一条结束，不能代替正式巡检信号。
+- 笔记本模拟器收不到回执时，检查工控机「仪器参数 → 来料联调」是否显示「监听中 · 仅预览」，并核对收发地址、端口和时间。`businessd` 在已配置的地址上常驻监听，退出 Qt、离开参数页、保存非网络标定均不会中断。`status.inspection.feed_input` 显示实际绑定状态与最近 8 条已受理事件，`ack_sent` 仅说明本机已发送回执。模拟器只发测试事件，一条开始、一条结束；启用自动巡检后，旧信号清空，需重新发送正式事件。
