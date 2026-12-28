@@ -49,6 +49,8 @@ struct CaptureReference {
     std::vector<std::string> serials;     // 参与本次采集的光谱通道
     bool hardware_synchronized = false;   // 原样上送 ScanGroup::hardware_synchronized，不推断
     Milliseconds captured_at_ms = 0;
+    std::string belt;   // 固定为采集时的带号；手动采集留空。
+
 };
 
 // 交付状态。**两个状态位彼此独立**，不允许合成一个枚举。

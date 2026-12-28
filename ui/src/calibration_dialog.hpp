@@ -34,9 +34,9 @@ private:
     QComboBox* choice(QString key, const QStringList& labels, const QStringList& values);
     PipeClient client_;
     QTabWidget* tabs_{};
-    QLabel *live_{}, *note_{}, *network_{}, *station_{}, *elapsed_{}, *height_[3]{};
-    QPushButton *save_{}, *run_{}, *adopt_{}, *sample_[3]{};
-    QComboBox* segment_{};
+    QLabel *live_{}, *note_{}, *network_{}, *station_{}, *elapsed_{}, *height_[2]{};
+    QPushButton *save_{}, *run_{}, *adopt_{}, *sample_[2]{};
+    QComboBox *segment_{}, *profile_{};
     QCheckBox *verify_{}, *inverted_{}, *auto_{};
     QLineEdit *local_{}, *source_{};
     QTimer* ticker_{};

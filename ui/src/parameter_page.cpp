@@ -176,7 +176,7 @@ ParameterPage::ParameterPage(QWidget* parent) : QWidget(parent) {
     auto* toolbar = new QHBoxLayout;
     toolbar->addWidget(make_hint(QStringLiteral("真机调试操作会下发到设备。正式检测使用已保存的激光和光谱参数。")), 1);
     refreshed_ = make_hint(QStringLiteral("等待读取设备"));
-    auto* calibration = new QPushButton(QStringLiteral("三点标定与来料联调"), this);
+    auto* calibration = new QPushButton(QStringLiteral("双带标定与来料联调"), this);
     calibration->setObjectName(QStringLiteral("calibrationOpen"));
     toolbar->addWidget(calibration);
     toolbar->addWidget(refreshed_);
@@ -883,7 +883,7 @@ void ParameterPage::save_range_rules() {
         return;
     }
     range_rules_ = values;
-    range_.feedback->setText(measuring_ ? QStringLiteral("已保存单次测距预览值。正式巡检请使用三点标定。") : QStringLiteral("已保存单次测距预览值。正式巡检请使用三点标定。"));
+    range_.feedback->setText(measuring_ ? QStringLiteral("已保存单次测距预览值。正式巡检请使用双带标定。") : QStringLiteral("已保存单次测距预览值。正式巡检请使用双带标定。"));
     render_range();
 }
 

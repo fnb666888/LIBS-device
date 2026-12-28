@@ -78,6 +78,7 @@ void Writer::persist(const SpectrumFrame& frame) {
     // 拿设备锁写盘会让出光停止命令排队等磁盘。
     data_delivery::CaptureReference ref;
     ref.station_id = station_id_;
+    ref.belt = frame.belt;
     ref.shot_id = frame.shot_id;
     ref.captured_at_ms = frame.wall_clock_ms;
     for (const auto& channel : frame.channels) {
@@ -117,7 +118,12 @@ void Writer::persist(const SpectrumFrame& frame) {
     }
 
     auto payload = data_delivery::to_capture_payload(groups);
-    if (!frame.inspection_id.empty()) payload.set("inspection_id", frame.inspection_id);
+    if (!frame.inspection_id.empty()) {
+        payload.set("inspection_id", frame.inspection_id);
+        payload.set("belt",frame.belt);
+        payload.set("point",frame.point);
+        payload.set("captured_at_ms",double(frame.wall_clock_ms));
+    }
     const std::string blob = json::stringify(payload);
     const libs::Result<data_delivery::DeliveryStatus> delivered = sink_.deliver(ref, blob);
     if (delivered && delivered.value().local_saved) {

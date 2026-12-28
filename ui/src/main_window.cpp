@@ -120,11 +120,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     pages_ = new QStackedWidget(central);
     param_page_ = new ParameterPage(pages_);
     auto* calibrate=param_page_->findChild<QPushButton*>(QStringLiteral("calibrationOpen"));
-    connect(calibrate,&QPushButton::clicked,this,[this]{
+    connect(calibrate,&QPushButton::clicked,this,[this,calibrate]{
         if (state_poller_ && state_poller_->snapshot().inspection.value("active").toBool()) {
             set_banner(QStringLiteral("请先在实时光谱页停止巡检，再标定测点。"),Level::Warn);return;
         }
         auto* dialog=new CalibrationDialog(client_,this);
+        dialog->setProperty("previewOnce",calibrate->property("previewOnce"));
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->open();
     });
@@ -616,6 +617,8 @@ void MainWindow::render_prediction(const QJsonObject& status) {
         else if (reason.contains(QLatin1String("incomplete_scan_group"))) text = QStringLiteral("采集通道不完整，无法预测。");
         else text = QStringLiteral("本次无法预测：%1").arg(reason.isEmpty() ? status.value("detail").toString() : reason);
     }
+    const auto belt=result.value("context").toObject().value("belt").toString();
+    if (!belt.isEmpty()) text=belt+QStringLiteral(" 带 · ")+text;
     prediction_status_->setText(text);
     prediction_status_->setToolTip(status.value("detail").toString() + QStringLiteral("\n") + result.value("request_id").toString());
     QString info = QStringLiteral("研究预测，尚未验证定量精度。P 为元素磷。");
@@ -866,9 +869,9 @@ void MainWindow::render_buttons(const MachineSnapshot& s) {
     QStringList fields;
     fields << (active?QStringLiteral("自动巡检") : busy?QStringLiteral("手动检测"):QStringLiteral("静止调参"));
     const auto pos=v.value("position").toString();
-    if (active && !pos.isEmpty()) fields << pos+QStringLiteral(" 带");
+    if (active && !pos.isEmpty()) fields << QStringLiteral("当前：%1 带").arg(pos);
     fields << v.value("detail").toString();
-    if (active && v.value("visit").toInt()>0) {
+    if (active && !pos.isEmpty() && v.value("visit").toInt()>0) {
         fields << QStringLiteral("第 %1 轮 · %2 / %3 秒 · %4 帧").arg(v.value("round").toInt())
           .arg(v.value("acquired_ms").toInt()/1000).arg(v.value("round_ms").toInt()/1000).arg(v.value("frames").toInt());
         if (v.contains("remaining_ms")) fields << QStringLiteral("距换带 %1 秒").arg(v.value("remaining_ms").toInt()/1000);

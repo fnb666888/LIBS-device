@@ -1,4 +1,6 @@
 #include "check.hpp"
+#include "libs/business/shared/data_delivery.hpp"
+#include <fstream>
 #include "libs/business/app/inspection.hpp"
 using namespace business::app::inspection;
 using namespace business;
@@ -32,30 +34,49 @@ CASE(dwell_includes_waits_but_collection_excludes_them); {
     s.frame(1,true,2000);s.frame(5000,true,2000);s.frame(5100,false,2000);s.frame(5200,true,2000);
     CHECK_EQ(s.rejected,1u);CHECK_EQ(s.acquired,0);
 }
-CASE(three_points_are_distinct_from_feed_bits); {
-    Layout l; l.role[0]=2;l.role[1]=4;l.role[2]=1;
-    CHECK(l.needs_c()); CHECK_EQ(l.map_feed(1),4);CHECK_EQ(l.map_feed(2),1);CHECK_EQ(l.map_feed(4),2);
-    CHECK_EQ(l.map_feed(3),5);CHECK_EQ(l.map_feed(-1),-1);CHECK_EQ(l.map_feed(0),0);
-    l.sensor[0]=2;l.sensor[1]=4;l.sensor[2]=8;
-    CHECK_EQ(l.locate(2),1);CHECK_EQ(l.locate(4),2);CHECK_EQ(l.locate(8),3);
-    CHECK_EQ(l.locate(0),0);CHECK_EQ(l.locate(6),0);
-    l.active_low=true;CHECK_EQ(l.locate(6),3);CHECK_EQ(l.locate(14),0);
+CASE(only_two_physical_destinations_and_distinct_direction_times); {
+    Layout l;l.sensor[0]=2;l.sensor[1]=8;
+    CHECK_EQ(l.locate(2),1);CHECK_EQ(l.locate(8),2);CHECK_EQ(l.locate(0),0);CHECK_EQ(l.locate(10),0);
+    l.active_low=true;CHECK_EQ(l.locate(2),2);CHECK_EQ(l.locate(10),0);
     l.duration[0][1]=1250;l.duration[1][0]=1400;
     CHECK_EQ(l.travel(1,2),1250);CHECK_EQ(l.travel(2,1),1400);CHECK_EQ(l.travel(1,3),0);
-    Policy p;p.empty[2]=550;p.valid_min[2]=460;p.valid_max[2]=540;
-    CHECK(p.measurable(3,530));CHECK(!p.measurable(3,455));CHECK(!p.measurable(3,531));
-    Schedule s; s.arrive(1,7,0);CHECK_EQ(s.select(7,1,p.dwell_ms,p),2);
-    s.arrive(2,7,0);CHECK_EQ(s.select(7,2,p.dwell_ms,p),3);
-    s.arrive(3,7,0);CHECK_EQ(s.select(7,3,p.dwell_ms,p),1);
-    CHECK_EQ(s.select(4,3,0,p),3);CHECK_EQ(s.select(5,2,0,p),3);
-    CHECK_EQ(s.select(6,1,0,p),2);CHECK_EQ(s.select(4,1,0,p),3);
-}
-CASE(test_packets_do_not_arm_production); {
+    CHECK(l.rightward(1,2));CHECK(!l.rightward(2,1));l.a_left=false;
+    CHECK(!l.rightward(1,2));CHECK(l.rightward(2,1));
+    Policy p;Schedule s;CHECK_EQ(s.select(4,1,5000,p),0);CHECK_EQ(s.select(2,0,5000,p),0);
     Feed f; auto v=json::object();v.set("station_id","sim");v.set("sent_ms",9000);v.set("A",false);v.set("B",true);
-    CHECK(!f.accept(v,"sim",9000,1,1000,true));v.set("C",true);v.set("test",true);
-    CHECK(!f.accept(v,"sim",9000,1,1000,true)); CHECK_EQ(f.current(1),-1);
-    CHECK(f.accept(v,"sim",9000,1,1000,true,true));CHECK_EQ(f.current(1),6);
-    v.set("sent_ms",9100);v.set("test",false);CHECK(f.accept(v,"sim",9100,101,1000,true));
-    CHECK_EQ(f.current(1101),-1);
+    v.set("C",true);CHECK(!f.accept(v,"sim",9000,1,1000,true));
+}
+CASE(single_events_hold_until_end_and_are_independent); {
+    Feed f;auto msg=json::object();msg.set("station_id","sim");msg.set("test",true);
+    auto event=[&](const char* belt,const char* action,int stamp,bool preview=true){
+        msg.set("belt",belt);msg.set("event",action);msg.set("sent_ms",stamp);
+        return f.accept(msg,"sim",10000,100,5000,preview,true);
+    };
+    CHECK(!event("A","start",8000,false));CHECK(!event("A","start",5000));
+    CHECK(event("A","start",8000));CHECK_EQ(f.current(3600000),1);
+    CHECK(!event("A","start",8000));CHECK_EQ(f.event_count,1u);
+    CHECK(event("B","start",8000));CHECK_EQ(f.current(3600000),3);
+    CHECK(event("A","end",8300));CHECK_EQ(f.current(3600000),2);
+    CHECK(!event("A","start",8100));CHECK(!event("D","start",8500));
+    CHECK(event("B","end",9000));CHECK_EQ(f.current(3600000),0);
+    CHECK(!event("C","other",9000));CHECK_EQ(f.event_count,4u);
+    msg.set("test",false);CHECK(!event("C","start",9100,false));CHECK(event("B","start",9100,false));CHECK_EQ(f.current(7200000),2);
+    CHECK(event("B","end",9200,false));CHECK_EQ(f.current(7200000),0);
+    msg.set("A",true);msg.set("B",true);msg.set("C",true);
+    CHECK(!event("C","start",9300,false));
+    Feed snapshot;CHECK(!snapshot.accept(msg,"sim",10000,100,5000,false,false));
+}
+CASE(same_shot_number_on_different_belts_cannot_overwrite); {
+    const auto root=::testing::scratch("build/tmp_belt_archive");
+    data_delivery::LocalFileSink sink(root);data_delivery::CaptureReference ref;
+    ref.station_id="sim";ref.captured_at_ms=1234;ref.shot_id=7;
+    ref.belt="A";auto a=sink.deliver(ref,"sample-A");
+    ref.belt="B";auto b=sink.deliver(ref,"sample-B");
+    CHECK(a && b && a->local_saved && b->local_saved);
+    CHECK_EQ(a->local_path,root+"/A/cap_sim_t1234_shot7");
+    CHECK_EQ(b->local_path,root+"/B/cap_sim_t1234_shot7");
+    std::string line; std::ifstream(a->local_path)>>line; CHECK_EQ(line,std::string("sample-A"));
+    std::ifstream(b->local_path)>>line;CHECK_EQ(line,std::string("sample-B"));
+    ref.belt="other";CHECK(!sink.deliver(ref,"no"));
 }
 TEST_MAIN_RETURN()

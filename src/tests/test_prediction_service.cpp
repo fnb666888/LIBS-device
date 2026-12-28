@@ -171,4 +171,26 @@ CASE(failed_or_non_laser_frames_do_not_reach_the_model); {
     CHECK_EQ(service.status()["latest"]["availability"].as_string(), std::string("unavailable"));
     service.stop();
 }
+CASE(live_prediction_stays_with_its_original_belt_during_a_switch); {
+    FrameQueue bus; Engine engine;engine.blocked=true;
+    const auto dir=::testing::scratch("build/tmp_prediction_belts");
+    prediction::Service service(bus,dir,engine.adapter());service.start();
+    CHECK(service.configure(true,"oxide"));
+    auto a=frame(21);a.inspection_id="test-A-v1-r1";a.belt="A";a.point=1;bus.publish(a);
+    CHECK(until([&]{return engine.calls.load()==1;}));
+    auto b=frame(22);b.inspection_id="test-B-v2-r1";b.belt="B";b.point=2;bus.publish(b);
+    engine.unblock();CHECK(until([&]{return service.status()["completed"].as_number()==2;}));
+    service.stop();
+    for (std::string name:{"A","B"}) {
+        std::error_code ec;int files=0;
+        for (const auto& item:std::filesystem::directory_iterator(std::filesystem::path(dir)/name,ec)) {
+            ++files;std::ifstream in(item.path());std::ostringstream text;text<<in.rdbuf();
+            json::Value data;CHECK(json::parse(text.str(),data).ok);
+            CHECK_EQ(data["context"]["belt"].as_string(),name);
+            CHECK_EQ(data["context"]["point"].as_number(),name=="A"?1.:2.);
+            CHECK_EQ(data["context"]["inspection_id"].as_string(),name=="A"?a.inspection_id:b.inspection_id);
+        }
+        CHECK_EQ(files,1);
+    }
+}
 TEST_MAIN_RETURN()

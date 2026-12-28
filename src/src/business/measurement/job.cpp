@@ -453,6 +453,8 @@ SpectrumFrame MeasurementJob::capture_once(const std::function<libs::VoidResult(
     }
 
     frame.inspection_id = active_params_.inspection_id;
+    frame.belt = active_params_.belt;
+    frame.point = active_params_.point;
     frame.wall_clock_ms = wall_clock_ms();
     frame.captured_monotonic_ms = monotonic_ms();
     // **本流程每一帧都是激光触发采到的测量谱**，所以恒为 true。

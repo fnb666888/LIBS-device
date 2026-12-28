@@ -109,7 +109,11 @@ json::Value Service::input_for(const SpectrumFrame& frame, const std::string& br
     auto input = json::object(), spectrum = json::object(), group = json::object();
     input.set("schema_version", "libs.algorithm.v1"); input.set("request_id", request);
     auto context = json::object();
-    if (!frame.inspection_id.empty()) context.set("inspection_id",frame.inspection_id);
+    if (!frame.inspection_id.empty()) {
+        context.set("inspection_id",frame.inspection_id);
+        context.set("belt",frame.belt);
+        context.set("point",frame.point);
+    }
     context.set("frame_index", static_cast<double>(frame.frame_index));
     context.set("shot_id", static_cast<double>(frame.shot_id));
     context.set("captured_at_ms", static_cast<double>(frame.wall_clock_ms));
@@ -211,7 +215,9 @@ void Service::execute(Task task) {
     // Save independently of raw spectra. A failed prediction is a record too.
     const std::string filename = "prediction-" + std::to_string(wall_clock_ms()) + "-" + std::to_string(record_index) + ".json";
     std::error_code ec;
-    const auto directory = std::filesystem::u8path(results_directory_);
+    auto directory = std::filesystem::u8path(results_directory_);
+    const auto& belt=task.input["context"]["belt"].as_string();
+    if (task.source=="live" && (belt=="A" || belt=="B")) directory/=belt;
     std::filesystem::create_directories(directory, ec);
     const auto path = directory / filename;
     std::ofstream output;

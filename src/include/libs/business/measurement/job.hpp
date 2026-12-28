@@ -98,6 +98,8 @@ struct FireParameters {
     std::function<bool()> permit;
     std::function<void(bool)> frame_outcome;
     std::string inspection_id;
+    std::string belt;
+    int point = 0;
 
 };
 

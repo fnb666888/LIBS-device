@@ -24,6 +24,16 @@ int main(int argc, char** argv) {
     libs::ui::MainWindow window;
     if (!shot.isEmpty()) window.setAttribute(Qt::WA_DontShowOnScreen, true);
     window.show();
+    if (app.arguments().contains(QStringLiteral("--preview-feed"))) {
+        QTimer::singleShot(1100, &window, [&window] {
+            QMetaObject::invokeMethod(&window,"show_parameter_page",Qt::DirectConnection);
+            if (auto* b=window.findChild<QPushButton*>("calibrationOpen")) {
+                b->setProperty("previewOnce",true);
+                b->click();
+                b->setProperty("previewOnce",false);
+            }
+        });
+    }
 
     // ── 离屏自检入口（仅在设了 LIBS_UI_SHOT 时存在）────────────────────
     //

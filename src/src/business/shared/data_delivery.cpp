@@ -57,14 +57,18 @@ LocalFileSink::LocalFileSink(std::string directory) : directory_(std::move(direc
 libs::Result<DeliveryStatus> LocalFileSink::deliver(const CaptureReference& capture,
                                                      const std::string& local_blob) {
     std::error_code ec;
-    std::filesystem::create_directories(directory_, ec);
+    const auto& belt=capture.belt;
+    if (!belt.empty() && belt!="A" && belt!="B")
+        return libs::Error::make(libs::ErrorKind::invalid_argument,"unknown_capture_belt","采集带号无效");
+    const auto folder=belt.empty()?directory_:directory_+"/"+belt;
+    std::filesystem::create_directories(folder, ec);
     if (ec) {
         DeliveryStatus s;
-        s.local_error = "cannot create directory: " + directory_ + " (" + ec.message() + ")";
+        s.local_error = "cannot create directory: " + folder + " (" + ec.message() + ")";
         return s;   // 注意：返回成功但 local_saved=false + local_error，调用方必须检查字段
     }
 
-    const std::string path = directory_ + "/" + make_filename(capture);
+    const std::string path = folder + "/" + make_filename(capture);
     std::ofstream out(path, std::ios::binary);
     if (!out) {
         DeliveryStatus s;

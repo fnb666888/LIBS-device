@@ -33,10 +33,10 @@ bool laser_off(const Value& r, Tick now) {
 struct Config {
     Policy policy;
     Layout layout;
-    bool automatic=false, forward_right=false, calibrated=false, network=false;
+    bool automatic=false, forward_right=false, calibrated=false, network=false, events=false;
     int travel=0, ttl=0, port=0;
     double hz=0;
-    std::string model[3];
+    std::string model[2];
     sockaddr_in local{};
     in_addr source{};
     std::string missing;
@@ -45,28 +45,29 @@ struct Config {
     }
     std::string name(int point) const {
         if (!point_bit(point)) return "";
-        const int role=layout.role[point-1];
-        return role==1?"A":role==2?"B":role==4?"C":"备用";
+        return point==1?"A":"B";
     }
-    bool right(int from,int to) const {return (to>from)==forward_right;}
+    bool forward(int from,int to) const {return layout.rightward(from,to)==forward_right;}
     void parse(const Value& c,const config::SiteConfig& site) {
         automatic=c["automatic"].as_bool();
+        events=c["feed_mode"].as_string()=="events";
+        require(!c.has("feed_mode") || events || c["feed_mode"].as_string()=="snapshot","来料协议");
         const auto& m=site.motor;
         require(site.laser.enabled && site.spectrometer.enabled && site.spectrometer.wait_for_laser_trigger &&
             site.rangefinder.serial.enabled && m.connection.serial.enabled && m.jog_ms, "设备与外触发配置");
-        calibrated=c["layout_version"].as_number()==3;
+        calibrated=c["layout_version"].as_number()==4;
+        require(!c.has("layout_version") || calibrated,"请按 A、B 带重新核对标定");
         if (calibrated) {
             forward_right=c["forward_direction"].as_string()=="right";
             require(forward_right || c["forward_direction"].as_string()=="left","正转方向");
             hz=c["jog_hz"].as_number();
             require(hz>=0.1 && hz<=50,"标定频率");
             layout.active_low=c["di_active_low"].as_bool();
-            unsigned used_inputs=0;int roles=0;
-            for (int i=0;i<3;++i) {
+            layout.a_left=c["a_side"].as_string()=="left";
+            require(layout.a_left || c["a_side"].as_string()=="right","A/B 左右位置");
+            unsigned used_inputs=0;
+            for (int i=0;i<2;++i) {
                 const auto n=std::to_string(i+1);
-                const auto& name=c["role_"+n].as_string();
-                int role=name=="A"?1:name=="B"?2:name=="C"?4:0;
-                require(!(roles&role),"重复的带号");roles|=role;layout.role[i]=role;
                 const auto pin=c["di_"+n].as_number(-1);
                 const unsigned input=pin>=0 && pin<16 && std::floor(pin)==pin ? 1u<<int(pin) : 0;
                 layout.sensor[i]=input;
@@ -76,18 +77,16 @@ struct Config {
                 policy.empty[i]=number(c["empty_"+n+"_mm"],21,65534);
                 policy.valid_min[i]=number(c["min_"+n+"_mm"],1,65534);
                 policy.valid_max[i]=number(c["max_"+n+"_mm"],1,65534);
-                if (!role) continue;
-                require(input!=0,"P"+n+" 到位反馈");
+                require(input!=0,name(i+1)+" 带到位反馈");
                 require(policy.empty[i] && policy.valid_min[i] && policy.valid_min[i]<policy.valid_max[i] &&
                         policy.valid_min[i]<=policy.empty[i]-20 && policy.valid_max[i]>=policy.empty[i]-100,
-                        "P"+n+" 空带与可测窗口");
+                        name(i+1)+" 带空带与可测窗口");
             }
-            require((roles&3)==3,"A/B 对应测点");
             require(c["endpoints_verified"].as_bool() && c["di_active_low"].is_bool(),"现场到位核验");
-            for (int i=0;i<3;++i) for (int j=0;j<3;++j) if (i!=j) {
+            for (int i=0;i<2;++i) for (int j=0;j<2;++j) if (i!=j) {
                 const auto pair=std::to_string(i+1)+std::to_string(j+1);
                 layout.duration[i][j]=number(c["travel_"+pair+"_ms"],100,50000);
-                if (layout.role[i] && layout.role[j]) require(layout.duration[i][j],"P"+pair.substr(0,1)+"→P"+pair.substr(1)+" 时间");
+                require(layout.duration[i][j],name(i+1)+"→"+name(j+1)+" 时间");
             }
         } else {
             require(m.forward_limit_mask && m.reverse_limit_mask && c["endpoints_verified"].as_bool(),"A/B 到位反馈");
@@ -119,7 +118,7 @@ struct Config {
         if (calibrated) {
             if (!motor["input_word"].is_number()) return 0;
             const int p=layout.locate(static_cast<unsigned>(motor["input_word"].as_number()));
-            return p && layout.role[p-1] ? p : 0;
+            return p;
         }
         if (!motor["forward_limit"].is_bool() || !motor["reverse_limit"].is_bool()) return 0;
         const bool f=motor["forward_limit"].as_bool(), r=motor["reverse_limit"].as_bool();
@@ -141,8 +140,9 @@ struct Inspection::Impl {
     SOCKET socket_=INVALID_SOCKET;
     bool winsock=false;
     Feed feed;
+    Schedule preview_plan;
     Tick next_bind=0, move_until=0, next_range=0, began=0;
-    int target=0, moving=0, position=0, signal=-1;
+    int target=0, moving=0, origin=0, position=0, signal=-1;
     Schedule plan;
     measurement::FireParameters params;
     measurement::MeasurementStatus initial;
@@ -152,7 +152,7 @@ struct Inspection::Impl {
     ~Impl() { close_input(); if (winsock) WSACleanup(); }
     void close_input() {
         if (socket_!=INVALID_SOCKET) closesocket(socket_);
-        socket_=INVALID_SOCKET; feed={};
+        socket_=INVALID_SOCKET; feed={};preview_plan={};test_feed=false;last_wire_mask=-1;
     }
     // Source reports occupancy only. There is no remote movement or emission command.
     std::atomic<bool> test_feed{false};
@@ -180,14 +180,21 @@ struct Inspection::Impl {
             if (peer.sin_addr.s_addr!=cfg.source.s_addr) continue;
             Value v;
             if (json::parse(std::string(buf,n),v).ok) {
-                if (feed.accept(v,rt.config().station_id,wall_clock_ms(),now,cfg.ttl,cfg.layout.needs_c(),preview)) {
+                if (feed.accept(v,rt.config().station_id,wall_clock_ms(),now,cfg.ttl,preview,cfg.events)) {
+                    if (feed.event_count) {
+                        auto ack=json::object();
+                        ack.set("ack",v["event"]);ack.set("belt",v["belt"]);ack.set("sent_ms",v["sent_ms"]);
+                        ack.set("mask",feed.mask);ack.set("preview",preview);ack.set("count",double(feed.event_count));
+                        const auto text=json::stringify(ack);
+                        sendto(socket_,text.data(),int(text.size()),0,reinterpret_cast<sockaddr*>(&peer),length);
+                    }
                     test_feed=v["test"].as_bool();
-                    if (guarded_belt && !(cfg.layout.map_feed(feed.mask)&point_bit(guarded_belt))) revoked=true;
+                    if (guarded_belt && !(feed.mask&point_bit(guarded_belt))) revoked=true;
                 }
             }
         }
         last_wire_mask=feed.current(now);
-        return cfg.layout.map_feed(last_wire_mask);
+        return last_wire_mask.load();
     }
     int guarded_belt=0;
     void drain() {
@@ -207,6 +214,9 @@ struct Inspection::Impl {
         v.set("task_id",task); v.set("started_ms",double(began));v.set("setup_missing",cfg.missing);
         v.set("position",cfg.name(position));v.set("target",cfg.name(target));v.set("feed_mask",signal<0?-1:last_wire_mask.load());
         v.set("point",position);v.set("target_point",target);
+        v.set("position_state",moving ? "moving_"+cfg.name(origin)+"_to_"+cfg.name(moving) :
+            position ? "at_"+cfg.name(position) : std::string("unknown"));
+        if (moving) v.set("from_belt",cfg.name(origin));
         v.set("visit",int(plan.visit));v.set("round",int(plan.round));v.set("frames",int(plan.frames));
         v.set("failed",int(plan.rejected));v.set("acquired_ms",double(plan.acquired));
         v.set("round_ms",double(cfg.policy.round_ms));v.set("dwell_ms",double(cfg.policy.dwell_ms));
@@ -219,6 +229,7 @@ struct Inspection::Impl {
     void finish_round(const std::string& why) {
         if (!plan.belt || (!plan.frames && !plan.rejected)) return;
         auto v=json::object(); v.set("inspection_id",id());v.set("reason",why);
+        v.set("belt",cfg.name(plan.belt));v.set("point",plan.belt);
         v.set("frames",int(plan.frames)); v.set("rejected",int(plan.rejected));
         v.set("acquired_ms",double(plan.acquired)); v.set("complete",plan.acquired>=cfg.policy.round_ms);
         v.set("ended_ms",double(wall_clock_ms()));
@@ -250,7 +261,7 @@ struct Inspection::Impl {
         const bool safe=halt_laser();
         if (!safe) { why+="；激光停机未确认"; latch=true; }
         if (latch) persist_hold(why);
-        close_input();finish_round(why);
+        close_input();finish_round(why);position=origin=target=0;signal=-1;
         const auto s=rt.measurement()->status();
         Value totals=json::object();totals.set("task_id",task);totals.set("reason",why);
         totals.set("ended_ms",double(wall_clock_ms()));totals.set("started_ms",double(began));
@@ -293,7 +304,7 @@ struct Inspection::Impl {
             const auto set=rt.prediction()->configure(true,branch);
             if (!set) {fail(set.error().message);return;}
         }
-        auto p=params;p.inspection_id=id();
+        auto p=params;p.inspection_id=id();p.belt=cfg.name(b);p.point=b;
         p.permit=[this,b,after,deadline]{return can_acquire(b,after,deadline);};
         p.frame_outcome=[this](bool ok){
             std::lock_guard<std::mutex> lock(frame_mutex);
@@ -320,7 +331,7 @@ struct Inspection::Impl {
         if (!laser_off(rt.device_readings(),monotonic_ms())) {fail("换带前激光关闭未确认");return;}
         if (!enabled || closing || rt.shutdown_requested()) return;
         const int mask=read_feed(); if (mask<=0 || !(mask&point_bit(belt))) return;
-        const auto direction=cfg.right(position,belt)?"forward":"reverse";
+        const auto direction=cfg.forward(position,belt)?"forward":"reverse";
         const auto ms=cfg.calibrated ? cfg.layout.travel(position,belt) : cfg.travel;
         if (cfg.calibrated) {
             const auto profile=rt.motor_jog_profile();
@@ -332,9 +343,9 @@ struct Inspection::Impl {
         if (!enabled || closing || rt.shutdown_requested() || cfg.endpoint(rt.motor_status())!=position) return;
         const auto moved=rt.motor_command(direction,static_cast<unsigned>(ms));
         if (!moved) {fail(moved.error().message);return;}
-        moving=belt;position=0;plan.belt=0;plan.dual_since=-1;stopping_move=false;
+        origin=position;moving=belt;position=0;plan.belt=0;plan.dual_since=-1;stopping_move=false;
         move_until=monotonic_ms()+ms+3000;
-        publish("moving","激光关闭，正在移向 "+std::string(cfg.name(belt))+" 带");
+        publish("moving",cfg.name(origin)+" 带 → "+cfg.name(belt)+" 带 · 移位中，激光关闭");
     }
     void tick_move(const Value& r,Tick now) {
         const auto& m=r["motor"];
@@ -346,6 +357,7 @@ struct Inspection::Impl {
             fail("移位异常：检查激光关机回读、行程与变频器");return;
         }
         if (signal<0) { fail("移位中来料信号失效，停止并核实位置"); return; }
+        if (cfg.events && !(signal & point_bit(moving))) {fail("移位途中目标带来料结束，停机并核实位置");return;}
         const auto where=cfg.endpoint(m);
         if (where==moving && m["jog_requested"].as_bool() && !stopping_move) {
             stopping_move=true;
@@ -357,8 +369,8 @@ struct Inspection::Impl {
                 fail(m["jog_error"].as_string());return;
             }
             if (where!=moving) { fail("电机已停但目标带未到位"); return; }
-            position=moving; moving=0; next_range=now; plan.arrive(position,signal,now);
-            publish("waiting_range","已到位，等待本带新测距");
+            position=where; origin=moving=0; next_range=now; plan.arrive(position,signal,now);
+            publish("waiting_range",cfg.name(position)+" 带已到位，等待本带新测距");
         }
     }
     void tick() {
@@ -394,8 +406,12 @@ struct Inspection::Impl {
             finish_round("达到采集时长");publish("round_end","本轮已结束，复核来料");return;
         }
         if (target==0) {
-            if (signal<0) next_range=now;
-            wait(signal<0?"waiting_signal":"waiting_feed",signal<0?"等待有效来料报文":"两带均无料，原位等待");return;
+            if (cfg.events && signal==0 && plan.belt && (measuring || plan.frames || plan.rejected)) {
+                if (!halt_laser()) {fail("来料结束，停机未确认");return;}
+                finish_round("来料结束");
+            }
+            next_range=now;
+            wait(signal<0?"waiting_signal":"waiting_feed",signal<0?"等待有效来料报文":"当前无来料，原位等待");return;
         }
         if (!have_params) {
             const auto fp=rt.parameter_service().fire_parameters(json::object());
@@ -479,7 +495,7 @@ libs::Result<json::Value> Inspection::calibration(const Value& args) {
         if (x.rt.measurement()->running() || motor["jog_requested"].as_bool() || motor["stop_pending"].as_bool())
             return problem("请先停止测量和点动");
         Value c=args["config"];
-        if (!c.is_object() || c["layout_version"].as_number()!=3) return problem("缺少三点标定参数");
+        if (!c.is_object() || c["layout_version"].as_number()!=4) return problem("缺少双带标定参数");
         Config draft;draft.parse(c,x.rt.config());
         if (op=="listen" && !draft.network) return problem("请填写本机和来料源 IPv4、UDP 端口与有效期");
         if (op=="save") {
@@ -496,7 +512,7 @@ libs::Result<json::Value> Inspection::calibration(const Value& args) {
         if (op=="listen") {
             x.read_feed(true);
             if (x.socket_==INVALID_SOCKET) return problem("无法监听该地址，请检查本机 IP 和端口占用");
-            x.preview_until=now+5000;
+            x.preview_until=now+30000;
         } else {
             x.signal=-1;x.position=x.target=0;
             x.publish("idle",x.cfg.missing.empty()?"标定已保存，等待本机启用":"标定待完成："+x.cfg.missing);
@@ -505,11 +521,37 @@ libs::Result<json::Value> Inspection::calibration(const Value& args) {
         x.close_input();x.preview_until=0;
     } else if (op!="live") return problem("未知标定操作");
     if (x.preview_until>now) {
-        x.preview_until=now+5000;
+        x.preview_until=now+30000;
         out.set("listening",x.socket_!=INVALID_SOCKET);
         out.set("feed_mask",x.feed.current(now));out.set("test",x.test_feed.load());
         out.set("sent_ms",double(x.feed.stamp));
-        out.set("point",x.cfg.endpoint(motor));
+        const int point=x.cfg.endpoint(motor);
+        out.set("point",point);
+        if (point && out["stopped"].as_bool()) out.set("position",x.cfg.name(point));
+        if (x.feed.event_count) {
+            out.set("event",x.feed.event_start?"start":"end");
+            out.set("belt",std::string(1,char('A'+x.feed.event_belt-1)));
+            out.set("event_count",double(x.feed.event_count));
+            const int active=x.feed.mask;
+            std::string decision;
+            if (!active) {
+                x.preview_plan={};decision="来料结束，返回待料";
+            } else if (!point || !out["stopped"].as_bool()) {
+                decision="等待确认当前位置与停稳";
+                for (int i=1;i<=2;++i) if (active&point_bit(i))
+                    decision+=" · 目标 "+x.cfg.name(i)+" 带";
+            } else {
+                const int target=x.preview_plan.select(active,point,now,x.cfg.policy);
+                out.set("target_point",target);
+                decision="当前 "+x.cfg.name(point)+" 带，目标 "+x.cfg.name(target)+" 带 · ";
+                if (point!=target) decision+="需关光核实后移位";
+                else if (!out["distance_mm"].is_number()) decision+="等待新测距";
+                else if (!x.cfg.policy.empty[point-1]) decision+="尚未标定空带";
+                else decision+=x.cfg.policy.measurable(point,int(out["distance_mm"].as_number()))?
+                    "料层和距离符合，待核门禁":"料层或距离不符合";
+            }
+            out.set("decision",decision);
+        }
     }
     return out;
 }
